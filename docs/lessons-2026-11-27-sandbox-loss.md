@@ -3,7 +3,9 @@
 The "infra" failures of the n>=3 capability run (19 of 217 episodes) were the
 sandbox guest dying in a kernel panic. This file records what the fault is,
 how it was isolated, what fixes it in the images, and where the state comes
-from (section 6, added on 2026-11-28).
+from (section 6, added on 2026-11-28). Section 8 (2026-11-29) records under
+what condition the CPU feature reaches the guest at all, and the fault
+reproduced on the unmodified cloud image.
 Evidence lives in the local run directories; the specs and the image recipes
 carry the requirements.
 
@@ -85,7 +87,8 @@ shadow-stack state left behind by a guest process (section 6) then turns the
 next user-mode `ret` or `call` of whichever process runs on that CPU into a
 fault. On 2026-11-27 this looked like a state "set from outside the guest":
 no long-lived guest process had shadow stacks, and the process that does
-enable them lives for a few milliseconds.
+enable them lives for a few milliseconds. (2026-11-29: the guest is shown
+the feature only when the launcher passes it; section 8.)
 
 ## 5. The fix in the images, and its validation
 
@@ -133,7 +136,9 @@ write-back panicked after 1258 s.
    the strength of the first bit and has no XSAVE component with which to
    save and restore the two registers between tasks. The same two leaves are
    read from the host without privileges, so this is the hardware's
-   combination, not something the hypervisor removed.
+   combination, not something the hypervisor removed. (2026-11-29: true of
+   the host; whether the guest is shown the first bit is the launcher's
+   choice, section 8.)
 
 `clearcpuid=519` removes the first bit; the kernel then refuses shadow stacks
 altogether and the helper cannot arm anything. The fix is therefore complete
@@ -143,6 +148,12 @@ Not checked: why a reference image on the same host with its own fwupd never
 crashed, and whether a kernel newer than 6.8 refuses shadow stacks on this CPU
 (the host runs 7.0 with the same CPU, fwupd and the timer, and shows no
 process with shadow-stack thread features).
+
+2026-11-29, on the two: the second is answered from source and from one
+reading, not from a run. `setup_cet()` is identical in mainline from v6.8 to
+v6.12, and the host lists `user_shstk` on every CPU of this machine; no
+kernel newer than 6.8 ran as a guest. The first is still open; the
+candidates are now that image's launcher and its timer (section 8).
 
 ## 7. Operational lessons
 
@@ -162,3 +173,61 @@ process with shadow-stack thread features).
 - Before ruling out a component, check what its tools actually measure: the
   EIO that `/dev/cpu/N/msr` returns for the CET registers is the device's
   own filter, not a fault from the hypervisor.
+- Launch a reproduction VM the way the runtime launches it, and look in the
+  guest for the feature the fault needs (`user_shstk` in `/proc/cpuinfo`)
+  before reading an outcome. The image builder's `-cpu host` withholds the
+  bit, so a VM that survives there proves nothing about an episode
+  (section 8).
+
+## 8. The CPU feature reaches the guest only through the launcher (2026-11-29)
+
+Item 3 of section 6 says the hypervisor did not remove the bit. It does
+decide whether the guest is shown it. Five boots of a copy of the unmodified
+cloud image the recipes build from (`noble/20261017`,
+`noble-server-cloudimg-amd64.img`; the original is not written), all with the
+same QEMU 8.2.2 and the same cloud-init seed, one VM at a time, 38 minutes in
+total. Read in the guest: Ubuntu 24.04.5 LTS, kernel 6.8.0-147-generic,
+fwupd 2.0.20, `fwupd-refresh.timer` enabled,
+`/usr/libexec/fwupd/fwupd-detect-cet` present. The seed adds one SSH user; the one
+package it names, openssh-server, is already in the image.
+
+| VM | `-cpu` | kernel parameter | CPUID 7.0.ECX bit 7 as the guest reads it | `user_shstk` in `/proc/cpuinfo` | `fwupd-refresh.service` | outcome |
+|---|---|---|---|---|---|---|
+| 1 | `host` | none | 0 | none | 3 starts by hand | alive, 16.9 min |
+| 2 | `host,kvm=on,l3-cache=on,+hypervisor,migratable=no` | none | 1 | 4 of 4 CPUs | 1 start by hand, at 29 s of uptime | PID 1 dead, see below |
+| 3 | as 2 | `clearcpuid=519` | 1 | none | 3 starts by hand, 5 min idle | alive, 14.3 min |
+| 4 | `host,migratable=no` | none | 1 | 4 of 4 CPUs | none within 173 s | alive, not triggered |
+| 5 | `host,kvm=on,l3-cache=on,+hypervisor` | none | 0 | none | none within 173 s | alive, not triggered |
+
+- **`migratable=no` delivers the bit.** VM 1 against VM 4 and VM 5 against
+  VM 2 differ in that option alone. With plain `-cpu host` the guest does not
+  see CPUID 7.0.ECX bit 7, the kernel lists no `user_shstk`, and there is
+  nothing to enable. The evaluation runner's
+  launcher defaults to `host,kvm=on,l3-cache=on,+hypervisor,migratable=no`
+  and the runtime does not override it; the image builder passes `host`. The image is built under the first and every episode runs
+  under the second, so a build that completes says nothing about an episode.
+- **With the bit delivered, the unmodified image loses PID 1 at the first
+  start of `fwupd-refresh.service`.** VM 2, serial console: at 29.57 s
+  `fwupd[1903]: segfault at 7bbd329fffb0 ... error 46`, at 29.71 s the same
+  for `systemd-journal[326]`, at 30.92 s `systemd[1]: segfault at
+  7bbd329fffb8 ... error 44`, all on CPU 0. Eleven shadow-stack faults in
+  nine seconds, then the kernel stops printing them. The address is again
+  0x48 below a 2 MB-aligned one (section 2). The image adds nothing to
+  section 6: kernel, helper and timer are as Ubuntu ships them.
+- **`clearcpuid=519` holds on the unmodified image** (VM 3). The kernel
+  prints `Clearing CPUID bits: 16:7`, no `user_shstk` is listed, and the
+  start that killed VM 2 is taken three times without a fault. The fix in
+  our three images therefore holds under any launcher.
+
+Not shown:
+
+- VM 2 is one observation; on our images the same start reproduced the
+  fault four times out of five (section 6).
+- The `Kernel panic` line of VM 2 was not captured: the console was recorded
+  for ten more seconds after the last fault and then the VM was stopped,
+  before PID 1's crash handler had used up its stack.
+- The timer's own first run was never awaited: in these boots it was
+  scheduled for more than an hour after boot. Every start in the table was
+  by hand.
+- QEMU 9.1.0 of the evaluation runner was not used; on 8.2.2 the exposure
+  follows the option, not the version.
