@@ -21,11 +21,11 @@ Alpha, under active development. The v0.3.1-alpha release ships the 31 task
 packages of v0.3.0-alpha with two measurement fixes found by the corrected
 rerun of B2, on the rebuilt VM images that fix the sandbox guest panic
 (v0.2.3-alpha; the root cause is documented), and with verifiers that accept
-every legal CalculiX deck spelling. It publishes no new capability number.
-Capability results: [B2R](docs/results/2026-11-29-b2r.md), 27 tasks × 3 stacks × n=3,
-25 tasks on v0.3.0-alpha and two on v0.3.1-alpha; and
-[B2](docs/results/2026-11-24-b2.md), 22 tasks on the v0.2.0-alpha suite, with its
-corrections. Current contents:
+the eight CalculiX deck spellings defined in the deck rule. Its release notes
+carry no capability number. Capability results:
+[B2R](docs/results/2026-11-29-b2r.md), 27 tasks × 3 stacks × n=3, 25 tasks on
+v0.3.0-alpha and two on v0.3.1-alpha; and [B2](docs/results/2026-11-24-b2.md),
+22 tasks on the v0.2.0-alpha suite, with its corrections. Current contents:
 
 | Area | State |
 |---|---|
@@ -34,9 +34,9 @@ corrections. Current contents:
 | Default images | three self-built qcow2 (CalculiX 2.21, FEniCS 0.10.0.post2, merged), rebuilt on 2026-11-27 with `clearcpuid=519` on the guest kernel command line; all 31 packages audited on them |
 | Deck verifiers | every CalculiX deck verifier normalises the deck before its checks; `tests/test_deck_spellings.py` re-spells each gold deck in every spelling that applies to it (eight defined) and requires acceptance (lesson 17) |
 | Tooling | audit harness, package validator, VM probe, dependency resolver, parallel `vericax batch`, `scripts/audit_suite.py`, `scripts/calibration_report.py`, deck re-spelling tools, local CI gate |
-| Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2 results cover dsh/opencode/openclaw × 22 tasks × n=3; the dsh, opencode and openclaw profiles now declare the same model limits |
+| Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2R results cover dsh/opencode/openclaw × 27 tasks × n=3 (B2: 22); the dsh, opencode and openclaw profiles now declare the same model limits |
 | Runtime | Phase 2 complete: tier-1 scoring, per-episode overlays, 2-VM parallel batches, L6 provenance/challenge binding |
-| Results | [B2R](docs/results/2026-11-29-b2r.md): 27 tasks × 3 stacks × n=3 on 25 tasks of v0.3.0-alpha and two of v0.3.1-alpha; [B2](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite |
+| Results | [B2R](docs/results/2026-11-29-b2r.md): 27 tasks × 3 stacks × n=3, 25 tasks on v0.3.0-alpha and two on v0.3.1-alpha; [B2](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite, with its corrections |
 | CI | GitHub Actions (green on `main` and `develop` since 2026-11-22); `scripts/ci_local.sh` mirrors the workflow offline |
 
 ## Layout
@@ -113,7 +113,7 @@ sibling directory. `vericax.toml` is gitignored.
 - [x] Tier 1 trusted loop: out-of-band verifier execution and the anti-cheat layer as runtime code
 - [x] Five agent stacks and 2-VM parallel scheduling with per-episode challenge binding
 - [x] Public alpha release of the task suite and tooling (2026-11-22; organisation move deferred)
-- [x] Three-stack n≥3 capability results (2026-11-24; `docs/results/2026-11-24-b2.md`)
+- [x] Three-stack n≥3 capability results (B2, 2026-11-24, and its rerun B2R, 2026-11-29; `docs/results/`)
 - [ ] Harder FEniCS tasks and an optional five-stack matrix
 
 ## Contributing
