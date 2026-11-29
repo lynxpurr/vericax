@@ -17,19 +17,24 @@ The first principle:
 
 ## Status
 
-Alpha, under active development. The v0.3.1-alpha release ships the 31 task
-packages of v0.3.0-alpha with two measurement fixes found by the corrected
-rerun of B2, on the rebuilt VM images that fix the sandbox guest panic
-(v0.2.3-alpha; the root cause is documented), and with verifiers that accept
-the eight CalculiX deck spellings defined in the deck rule. Its release notes
-carry no capability number. Capability results:
+Alpha, under active development. The v0.3.2-alpha release ships the 31 task
+packages of v0.3.1-alpha unchanged (the two measurement fixes found by the
+corrected rerun of B2, the rebuilt VM images that fix the sandbox guest panic,
+v0.2.3-alpha, and verifiers that accept the eight CalculiX deck spellings
+defined in the deck rule), with the agent egress guard: agent containers run
+on a docker network of their own that reaches the model gateway only, a
+capability run does not start while a probe shows otherwise, and an episode
+whose agent read its task's files outside the sandbox is void and is retried.
+Its release notes carry no capability number; the two cells whose episodes
+had reached the public repository are measured again on this release and
+reported as an update of the B2R results document. Capability results:
 [B2R](docs/results/2026-11-29-b2r.md), 27 tasks × 3 stacks × n=3, 25 tasks on
 v0.3.0-alpha and two on v0.3.1-alpha; and [B2](docs/results/2026-11-24-b2.md),
 22 tasks on the v0.2.0-alpha suite, with its corrections. Current contents:
 
 | Area | State |
 |---|---|
-| Specifications | `docs/spec/00`–`11`; latest changes 2026-11-28 (deck spelling rule and length exceptions, one model-limit set per model across stacks, five tasks in the suite matrix) |
+| Specifications | `docs/spec/00`–`11`; latest changes 2026-11-29 (void episodes, the agent container's egress guard), before that 2026-11-28 (deck spelling rule and length exceptions, one model-limit set per model across stacks, five tasks in the suite matrix) |
 | Task packages | 31 packages (30 Phase-2 targets + 1 L6 prototype) across CalculiX, FEniCS and a merged cross-solver image; every package has an audit record and L0 self-check |
 | Default images | three self-built qcow2 (CalculiX 2.21, FEniCS 0.10.0.post2, merged), rebuilt on 2026-11-27 with `clearcpuid=519` on the guest kernel command line; all 31 packages audited on them |
 | Deck verifiers | every CalculiX deck verifier normalises the deck before its checks; `tests/test_deck_spellings.py` re-spells each gold deck in every spelling that applies to it (eight defined) and requires acceptance (lesson 17) |
