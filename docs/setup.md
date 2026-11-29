@@ -12,6 +12,7 @@ are large and are *not* part of this repository.
 | `/dev/kvm` accessible | without it QEMU falls back to slow emulation |
 | netfilter legacy modules | `ip_tables`, `iptable_nat`, `iptable_filter`, `iptable_mangle` must be loaded on the host; otherwise QEMU silently degrades to user-mode networking and the VM never becomes reachable. Persist with e.g. `/etc/modules-load.d/vericax-netfilter.conf` |
 | `zstd` | to decompress image archives |
+| `nftables`, systemd | for the agent egress guard (section 7); a one-time `sudo` |
 | Python 3.12 with venv | the runtime pins `numpy~=1.26`, which has no Python 3.14 wheels. On Debian/Ubuntu install `python3.12-venv`, or create the venv with `uv venv --python 3.12`; the runtime venv is separate |
 
 Deployment pitfalls observed in practice are listed in
@@ -140,3 +141,21 @@ GitHub Actions is the primary CI; while the repository was private, runs could
 be blocked at the account level before step 1. The repository is public since
 2026-11-22 and `main`/`develop` are green. See [ci.md](ci.md) for the local
 gate and the historical note.
+
+## 7. Agent egress guard (capability runs)
+
+The agent's own container has to reach the model gateway and nothing else.
+Without a guard it sits on docker's default bridge and can reach the public
+repository, which publishes every task with its verifier source; a capability
+run therefore does not start until a probe shows that it cannot:
+
+```bash
+sudo deploy/egress-guard/install.sh                 # once: a docker network, an nftables allow-list, two units
+bin/vericax egress --probe vericax-agent:phase2     # one throwaway container: restricted must be true
+```
+
+`vericax batch --kind capability` and `vericax run --kind capability` run the
+same probe first and stop when it does not say `restricted`; `--allow-open-egress`
+starts them anyway and records that. Test and debug runs fall back to the
+default bridge with a warning. What the guard is and what it does not do:
+[deploy/egress-guard/README.md](../deploy/egress-guard/README.md).

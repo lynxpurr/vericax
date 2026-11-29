@@ -7,7 +7,10 @@ The agent's launch argv is the container's main process, so:
   - a lost sandbox maps to the same stop, long before the deadline.
 
 The container never mounts the repository: only harness-owned episode files
-(instruction, state seed, optional payload) and the proxy socket.
+(instruction, state seed, optional payload) and the proxy socket. It joins the
+network the caller names: the agent network behind the egress guard when that
+is active (``vericax/egress.py``, spec/09 section 5), the default bridge
+otherwise.
 """
 from __future__ import annotations
 
@@ -53,6 +56,7 @@ def run_agent(
     grace_seconds: int,
     stdin_bytes: bytes | None = None,
     abort_event: threading.Event | None = None,
+    network: str = "bridge",
 ) -> AgentResult:
     import docker  # provided by the runtime venv
 
@@ -69,7 +73,7 @@ def run_agent(
                 name=container_name,
                 environment=env,
                 volumes=mounts,
-                network="bridge",      # never host (spec/09 section 5)
+                network=network,       # the agent network, or the default bridge; never host
                 working_dir="/vericax",
                 detach=True,
                 stdin_open=bool(stdin_bytes),

@@ -1,0 +1,49 @@
+# Egress guard for VeriCAx agent containers (spec/09 section 5).
+#
+# Installed as /etc/vericax/egress.nft by install.sh and loaded by
+# vericax-egress-guard (unit vericax-egress-guard.service). A container on the
+# agent network may reach the model gateway on port 443 only: the addresses in
+# the set below, which vericax-egress-refresh fills from /etc/vericax/egress-hosts
+# every five minutes with a lifetime, so nothing has to be deleted by hand. It
+# reaches nothing on the host itself. Containers on any other docker network
+# are not matched: the rules name the bridge interface of the agent network
+# only (install.sh writes it in place of @BRIDGE@; 15 characters at most).
+#
+# The two chains accept by default and run before the filter chains of docker
+# (priority -10), so the drops below win for the agent network and change
+# nothing for any other.
+#
+# Loading this file is one nft transaction in the documented reload form: the
+# table, the set and the two chains are declared, the two chains are flushed,
+# the rules are added. Loading it again replaces the rules without a gap and
+# keeps the gateway set with its addresses; the file is the same for a first
+# load and for every later one.
+table inet vericax_egress {
+    set gateways {
+        type ipv4_addr
+        flags timeout
+    }
+
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+    }
+
+    chain input {
+        type filter hook input priority -10; policy accept;
+    }
+}
+
+flush chain inet vericax_egress forward
+flush chain inet vericax_egress input
+
+table inet vericax_egress {
+    chain forward {
+        iifname "@BRIDGE@" oifname "@BRIDGE@" accept
+        iifname "@BRIDGE@" ip daddr @gateways tcp dport 443 accept
+        iifname "@BRIDGE@" counter drop
+    }
+
+    chain input {
+        iifname "@BRIDGE@" counter drop
+    }
+}

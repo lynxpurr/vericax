@@ -127,6 +127,10 @@ def median(values: list) -> float:
     return ordered[len(ordered) // 2] if ordered else float("nan")
 
 
+def _score_text(value) -> str:
+    return "-" if value is None else f"{value:.3f}"
+
+
 def cell_text(cell: list[dict]) -> str:
     scored = [r for r in cell if r["basis"] in SCORED]
     infra = len(cell) - len(scored)
@@ -145,7 +149,7 @@ def render(rows: list[dict], excluded: list[dict]) -> str:
         out.append(f"== excluded: {len(excluded)} episode(s) not on the task's current tree ==")
         for r in excluded:
             out.append(f"{r['adapter']:16s} {r['task']} run {r['run']} try {r['attempt']} "
-                       f"tree {r['tree']} score {r['score']:.3f} ({r['batch']})")
+                       f"tree {r['tree']} score {_score_text(r['score'])} ({r['batch']})")
         out.append("")
     stacks = [s for s in STACK_ORDER if any(r["adapter"] == s for r in rows)]
     stacks += sorted({r["adapter"] for r in rows} - set(stacks))
@@ -158,7 +162,7 @@ def render(rows: list[dict], excluded: list[dict]) -> str:
                             key=lambda r: (r["run"] or 0, r["attempt"] or 0)):
                 active = f"{r['active']:.0f}" if isinstance(r["active"], (int, float)) else "-"
                 out.append(f"{stack:16s} {task.rsplit('--', 1)[-1]} run {r['run']} try {r['attempt']} | "
-                           f"{r['basis'] or '-':16s} score {r['score']:.3f} | active {active:>5} s | "
+                           f"{r['basis'] or '-':16s} score {_score_text(r['score'])} | active {active:>5} s | "
                            f"{r['prompt_completion']:>8} tok (cache {r['cache_read']:>8}) calls {r['calls']} | "
                            f"{r['category'] or '-'} | console {r['console']}")
                 if r["basis"] == NATIVE and (r["score"] or 0) < 1.0 and r["why"]:

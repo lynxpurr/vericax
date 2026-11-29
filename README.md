@@ -17,26 +17,32 @@ The first principle:
 
 ## Status
 
-Alpha, under active development. The v0.3.1-alpha release ships the 31 task
-packages of v0.3.0-alpha with two measurement fixes found by the corrected
-rerun of B2, on the rebuilt VM images that fix the sandbox guest panic
-(v0.2.3-alpha; the root cause is documented), and with verifiers that accept
-every legal CalculiX deck spelling. It publishes no new capability number:
-the cells of the two tasks are measured again on it. B2 capability results
-are in [`docs/results/2026-11-24-b2.md`](docs/results/2026-11-24-b2.md); its
-CalculiX and software-selection cells are lower bounds until the rerun on
-the hardened verifiers (see the third correction in that document). Current contents:
+Alpha, under active development. The v0.3.2-alpha release ships the 31 task
+packages of v0.3.1-alpha unchanged (the two measurement fixes found by the
+corrected rerun of B2, the rebuilt VM images that fix the sandbox guest panic,
+v0.2.3-alpha, and verifiers that accept the eight CalculiX deck spellings
+defined in the deck rule), with the agent egress guard: agent containers run
+on a docker network of their own that reaches the model gateway only, a
+capability run does not start while a probe shows otherwise, and an episode
+whose agent read its task's files outside the sandbox is void and is retried.
+Its release notes carry no capability number; the two cells whose episodes
+had reached the public repository are measured again on this release and
+reported as an update of the B2R results document. Capability results:
+[B2R](docs/results/2026-11-29-b2r.md), 27 tasks × 3 stacks × n=3, 25 tasks on
+v0.3.0-alpha and two on v0.3.1-alpha; and [B2](docs/results/2026-11-24-b2.md),
+22 tasks on the v0.2.0-alpha suite, with its corrections. Current contents:
 
 | Area | State |
 |---|---|
-| Specifications | `docs/spec/00`–`11`; latest changes 2026-11-28 (deck spelling rule and length exceptions, one model-limit set per model across stacks, five tasks in the suite matrix) |
+| Specifications | `docs/spec/00`–`11`; latest changes 2026-11-29 (void episodes, the agent container's egress guard), before that 2026-11-28 (deck spelling rule and length exceptions, one model-limit set per model across stacks, five tasks in the suite matrix) |
 | Task packages | 31 packages (30 Phase-2 targets + 1 L6 prototype) across CalculiX, FEniCS and a merged cross-solver image; every package has an audit record and L0 self-check |
 | Default images | three self-built qcow2 (CalculiX 2.21, FEniCS 0.10.0.post2, merged), rebuilt on 2026-11-27 with `clearcpuid=519` on the guest kernel command line; all 31 packages audited on them |
 | Deck verifiers | every CalculiX deck verifier normalises the deck before its checks; `tests/test_deck_spellings.py` re-spells each gold deck in every spelling that applies to it (eight defined) and requires acceptance (lesson 17) |
 | Tooling | audit harness, package validator, VM probe, dependency resolver, parallel `vericax batch`, `scripts/audit_suite.py`, `scripts/calibration_report.py`, deck re-spelling tools, local CI gate |
-| Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2 results cover dsh/opencode/openclaw × 22 tasks × n=3; the dsh, opencode and openclaw profiles now declare the same model limits |
+| Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2R results cover dsh/opencode/openclaw × 27 tasks × n=3 (B2: 22); the dsh, opencode and openclaw profiles now declare the same model limits |
 | Runtime | Phase 2 complete: tier-1 scoring, per-episode overlays, 2-VM parallel batches, L6 provenance/challenge binding |
-| Results | [v0.2 B2 capability results](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite |
+| Agent egress | agent containers join a docker network of their own behind an nftables allow-list for the model gateway (`deploy/egress-guard`, installed once with sudo); a capability run does not start while the probe shows the guard inactive; an episode whose agent read its task's files outside the sandbox is void and is retried (`scripts/check_repository_access.py` scans recorded episodes) |
+| Results | [B2R](docs/results/2026-11-29-b2r.md): 27 tasks × 3 stacks × n=3, 25 tasks on v0.3.0-alpha and two on v0.3.1-alpha; [B2](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite, with its corrections |
 | CI | GitHub Actions (green on `main` and `develop` since 2026-11-22); `scripts/ci_local.sh` mirrors the workflow offline |
 
 ## Layout
@@ -65,6 +71,11 @@ python scripts/check_setup.py --snapshot CalculiX-2.21   # drop the flag for all
 
 The audit boots one VM, regenerates the ground truth from the gold case, runs
 every audit case in `audit_cases.py`, and writes `ground_truth/audit.md`.
+
+Capability runs need the agent egress guard (the agent's own container must
+reach the model gateway and nothing else): `sudo deploy/egress-guard/install.sh`
+once, then `bin/vericax egress --probe <agent image>` to see what an agent
+container can reach. See [deploy/egress-guard](deploy/egress-guard/README.md).
 
 ## What a task package contains
 
@@ -113,7 +124,7 @@ sibling directory. `vericax.toml` is gitignored.
 - [x] Tier 1 trusted loop: out-of-band verifier execution and the anti-cheat layer as runtime code
 - [x] Five agent stacks and 2-VM parallel scheduling with per-episode challenge binding
 - [x] Public alpha release of the task suite and tooling (2026-11-22; organisation move deferred)
-- [x] Three-stack n≥3 capability results (2026-11-24; `docs/results/2026-11-24-b2.md`)
+- [x] Three-stack n≥3 capability results (B2, 2026-11-24, and its rerun B2R, 2026-11-29; `docs/results/`)
 - [ ] Harder FEniCS tasks and an optional five-stack matrix
 
 ## Contributing

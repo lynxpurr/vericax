@@ -4,6 +4,66 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2-alpha] - 2026-11-29
+
+A measurement-validity release. The sandbox and the scoring instance of an
+episode are network-isolated; the agent's own container was not, and the
+public repository publishes every task with its verifier source. Five scored
+episodes of the B2R run had read their task's verifier there during the
+episode. This release closes that channel, records an episode whose agent
+nevertheless reads its task's files as void, and states the closed-book rule
+in the instruction. The suite stays at 31 packages, unchanged from
+v0.3.1-alpha, and no new capability number is published with it: the two
+cells whose episodes had reached the repository are measured again on this
+release and reported as an update of the B2R results document.
+
+### Added
+- Episodes whose agent read its task's files outside the sandbox are `void`
+  (spec/08 section 8, spec/11 section 3 rule 4). The sandbox and the scoring
+  instance are network-isolated; the agent's own container is not, because it
+  has to reach the model gateway, and the public repository publishes every
+  task with its verifier source. In the B2R run five scored episodes (all at
+  1.000) had read their task's verifier there. After every episode the harness
+  now scans what the agent left (its two output streams, its state directory,
+  the proxy's command log) for content that exists only in the task package and
+  for requests to the repository; a hit is recorded with its evidence in
+  `logs/repository_access.json` and in `summary.json` under
+  `repository_access`. A void episode has no score, is never aggregated, and
+  `vericax batch` retries its job with a new episode like an infra failure,
+  without tripping the infra breaker (`void_attempts`, `void_failures` in
+  `batch.json`). The report matrix has a `void` column.
+- `scripts/check_repository_access.py` scans recorded episodes with the same
+  detector and lists what it flags; run it before publishing a set of results.
+- The egress guard for the agent container (spec/09 section 5,
+  `deploy/egress-guard`): a docker network of its own and an nftables
+  allow-list for the model gateway, installed once with
+  `sudo deploy/egress-guard/install.sh`. Before an episode the harness probes
+  the network with a throwaway container running the stack's own image; a
+  capability run (`vericax run --kind capability`, `vericax batch`) does not
+  start unless the gateway answers and nothing else does, unless
+  `--allow-open-egress` is given. The result is recorded in `batch.json`
+  (`egress_guard`) and in every episode (`network_isolation.agent_egress`).
+  `vericax egress [--probe IMAGE]` shows the configuration and runs the probe.
+  The instruction footer states the closed-book rule, and says that the
+  container reaches the model gateway only when the guard is active.
+  `deploy/egress-guard/test-offline.sh` runs the install, guard and refresh
+  scripts against stub `nft`/`docker`/`systemctl`/`getent` without root (in the
+  workflow and the local gate), and `test-offline-mutations.py` requires it to
+  fail for each known bug put back. The first two real installs failed on bugs
+  `bash -n` cannot see: a table name that bash read as a command, and an
+  element list that paired addresses with lifetimes wrongly for a host with
+  two addresses.
+- `tests/test_repository_access.py` (21) and `tests/test_egress.py` (22):
+  offline tests.
+
+**Upgrade notes.** A capability run (`vericax run --kind capability`,
+`vericax batch`) does not start until the egress guard is installed and the
+probe passes: `sudo deploy/egress-guard/install.sh`, once, on the host that
+runs the agent containers. Test and debug runs fall back to the default
+bridge with a warning. The 31 task trees and the VM images are those of
+v0.3.1-alpha; the change is in the harness and in the instruction footer,
+which is harness-level text and changes no tree.
+
 ## [0.3.1-alpha] - 2026-11-29
 
 A measurement-validity patch release. Two defects that the corrected rerun

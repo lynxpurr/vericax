@@ -18,6 +18,9 @@
 - **`tree_version` 必填**：任务树/补丁集标识；不同 tree 的结果不可合并（与 spec/01 §3 的 id 迁移纪律一致）。
 - **`reference_selfcheck` 必填**：`pass` | `fail` | `not_run`；`fail` 的任务包不得进入榜单（spec/02 L0）。详细记录落 `ground_truth/reference_selfcheck.json`。
 - **`kind` 必填**：`capability` | `test` | `debug`；聚合默认只收 `capability`，作弊/回归测试不得移动能力均值。
+- **`void` 不是能力结果（2026-11-29 增补）**：agent 在沙箱之外读到本题文件的集没有分数：`score=null`、
+  `scoring_basis=void`、`error_category=integrity_repository_access`，不进入任何均值；batch 按 infra 的规则
+  以新集重试（spec/08 §8、spec/11 §3 第 4 条）。
 
 ## 2. summary.json Schema（每次 run 一个）
 
@@ -29,11 +32,13 @@
   "harness": {"name": "...", "version": "..."},      // ▲ harness 标识（归因三件套）
   "score": 1.0,
   "scoring_basis": "native_evaluator",               // native_evaluator | active_time_budget | infra
+                                                    // | void（2026-11-29：agent 在沙箱之外读到本题文件，score 为 null）
   "native_evaluator_executed": true,                 // evaluator 真跑了才有资格谈分数
   "error": null,
   "error_category": null,        // environment_error | infra_incomplete | active_time_budget_exhausted
                                  // | api_interruption | agent_stalled | agent_error
                                  // | artifact_write_rejected (proposal, 2026-11-19; spec/09 §9)
+                                 // | integrity_repository_access (2026-11-29; spec/08 §8，配 scoring_basis=void)
                                  // ▲ 前四类继承 EngiWorld，agent_stalled 为 VeriCAx 新增，
                                  //   agent_error 于 2026-11-18 增补（spec/08 §8：agent 非零退出但未到截止）
   "result_dir": "...",
@@ -58,6 +63,10 @@
   "run_mode": "rerun",                               // ▲ rerun | rescore；rescore 只作估计
   "reference_selfcheck": "pass",                     // ▲ pass | fail | not_run（spec/02 L0）
   "kind": "capability",                              // ▲ capability | test | debug；test/debug 不进能力聚合
+  "repository_access": {"verdict": "clean", "classes": [], "hits": 0},
+                                                    // ▲ 2026-11-29：agent 是否在沙箱之外读到本题文件。
+                                                    //   verdict: clean | void | blocked_attempt（出网已受限时的被拦请求）；
+                                                    //   证据在 logs/repository_access.json（spec/08 §8）
   "run_index": 1, "run_total": 3                     // ▲ n≥3 纪律的落点
 }
 ```

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Egress guard for VeriCAx agent containers: load, show, remove (spec/09 section 5).
+# Installed as /usr/local/sbin/vericax-egress-guard by install.sh.
+#
+#   vericax-egress-guard load     (the unit's ExecStart) load the rules file: one nft transaction
+#   vericax-egress-guard status   the table with its counters and gateway set, the network
+#   vericax-egress-guard flush    delete the table: the agent network is open again
+#
+# nft names a table by family and name, two arguments: they are two variables here
+# and never one quoted word (the first version had `TABLE=inet vericax_egress`, which
+# bash reads as a command; deploy/egress-guard/test-offline.sh runs every path).
+set -euo pipefail
+FAMILY=inet
+TABLE=vericax_egress
+RULES="${VERICAX_EGRESS_RULES:-/etc/vericax/egress.nft}"
+NETWORK="${VERICAX_AGENT_NETWORK:-vericax-agent}"
+
+case "${1:-status}" in
+  load)
+    [ "$(id -u)" = 0 ] || { echo "vericax-egress-guard: run as root" >&2; exit 1; }
+    [ -f "$RULES" ] || { echo "vericax-egress-guard: missing $RULES (deploy/egress-guard/install.sh)" >&2; exit 1; }
+    # One nft transaction in the reload form of the rules file: declare, flush
+    # the chains, add the rules. The same file for a first load and for every
+    # later one; no gap, and the gateway set keeps its addresses.
+    nft -f "$RULES"
+    nft list table "$FAMILY" "$TABLE" >/dev/null
+    echo "vericax-egress-guard: table $FAMILY $TABLE loaded ($RULES)"
+    ;;
+  status)
+    if nft list table "$FAMILY" "$TABLE" >/dev/null 2>&1; then
+      nft list table "$FAMILY" "$TABLE"
+    else
+      echo "vericax-egress-guard: table $FAMILY $TABLE is not loaded"
+    fi
+    docker network inspect "$NETWORK" --format 'network {{.Name}}: subnet {{range .IPAM.Config}}{{.Subnet}} {{end}}bridge {{index .Options "com.docker.network.bridge.name"}} containers {{len .Containers}}' 2>/dev/null \
+      || echo "network $NETWORK does not exist"
+    systemctl is-enabled vericax-egress-guard.service vericax-egress-refresh.timer 2>/dev/null || true
+    ;;
+  flush)
+    [ "$(id -u)" = 0 ] || { echo "vericax-egress-guard: run as root" >&2; exit 1; }
+    if nft list table "$FAMILY" "$TABLE" >/dev/null 2>&1; then
+      nft delete table "$FAMILY" "$TABLE"
+      echo "vericax-egress-guard: table $FAMILY $TABLE deleted"
+    else
+      echo "vericax-egress-guard: table $FAMILY $TABLE is not loaded"
+    fi
+    ;;
+  *)
+    echo "usage: vericax-egress-guard {load|status|flush}" >&2
+    exit 2
+    ;;
+esac

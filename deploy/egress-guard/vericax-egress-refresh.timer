@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the VeriCAx egress gateway set every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
