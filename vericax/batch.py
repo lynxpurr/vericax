@@ -14,6 +14,11 @@ Reliability rules (2026-11-26, from the B2 run; spec/11 section 3.4):
 - an episode that ends ``scoring_basis="infra"`` is retried with a NEW episode
   once the pass has drained, at most ``infra_retries`` times per
   (task, run_index). Native scores, including 0.0, are never retried.
+- an episode whose agent read its task's files outside the sandbox ends
+  ``scoring_basis="void"`` (spec/11 section 3, rule 4) and is retried the same way.
+  It does not trip the infra breaker: the host is not sick. ``batch.json``
+  counts void attempts separately, and a job that is still void when the
+  retries are used up fails the batch.
 - ``infra_breaker`` infra results in a row stop the batch: the host is sick,
   so the remaining jobs are skipped instead of feeding it more VMs.
 - before the first VM boots, every task passes the offline package check and
@@ -81,10 +86,20 @@ def preflight(task_ids: list[str], adapter_spec: str,
 
 
 def is_infra(record: dict) -> bool:
-    """True for an attempt that produced no capability result."""
+    """True for an attempt that ended as an infra failure."""
     return record["scoring_basis"] == summary_mod.SCORING_BASIS_INFRA or (
         record["scoring_basis"] is None
         and record["error_category"] == CAT_INFRA_INCOMPLETE)
+
+
+def is_void(record: dict) -> bool:
+    """True for an attempt whose agent read its task's files outside the sandbox."""
+    return record.get("scoring_basis") == summary_mod.SCORING_BASIS_VOID
+
+
+def needs_retry(record: dict) -> bool:
+    """True for an attempt that produced no capability result: infra or void."""
+    return is_infra(record) or is_void(record)
 
 
 def _latest(records: list[dict]) -> dict[tuple[str, int], dict]:
@@ -239,6 +254,7 @@ def run_batch(
                     "error_category": summary.get("error_category"),
                     "error": summary.get("error"),
                     "result_dir": summary.get("result_dir"),
+                    "repository_access": summary.get("repository_access"),
                 })
             except SystemExit as exc:
                 # A harness or configuration error is not an infra result: it is
@@ -278,15 +294,16 @@ def run_batch(
     jobs = [(task, index, 1) for task in task_ids for index in range(1, runs + 1)]
     records += run_pass(jobs)
     first_pass_infra = sum(1 for record in records if is_infra(record))
+    first_pass_void = sum(1 for record in records if is_void(record))
 
     rounds = 0
     while infra_retries and state["stop"] is None and rounds < infra_retries:
         pending = [(task, index) for (task, index), record in _latest(records).items()
-                   if is_infra(record)]
+                   if needs_retry(record)]
         if not pending:
             break
         rounds += 1
-        print(f"batch: retrying {len(pending)} infra job(s) "
+        print(f"batch: retrying {len(pending)} job(s) without a capability result "
               f"(retry {rounds}/{infra_retries}) after a {retry_cooldown}s cooldown", flush=True)
         if retry_cooldown:
             time.sleep(retry_cooldown)
@@ -303,10 +320,12 @@ def run_batch(
 
     latest = _latest(records)
     still_infra = sum(1 for record in latest.values() if is_infra(record))
+    still_void = sum(1 for record in latest.values() if is_void(record))
     skipped_jobs = sum(1 for record in latest.values() if record.get("skipped"))
     retried_jobs = sum(1 for record in latest.values() if record["attempt"] > 1)
     infra_attempts = sum(1 for record in records if is_infra(record))
-    if still_infra or skipped_jobs:
+    void_attempts = sum(1 for record in records if is_void(record))
+    if still_infra or still_void or skipped_jobs:
         verdict = "FAIL"
     elif retried_jobs:
         verdict = "pass_after_retry"
@@ -324,6 +343,9 @@ def run_batch(
         "infra_failures": still_infra,
         "infra_attempts": infra_attempts,
         "first_pass_infra": first_pass_infra,
+        "void_failures": still_void,
+        "void_attempts": void_attempts,
+        "first_pass_void": first_pass_void,
         "infra_rate": round(infra_attempts / len(records), 4) if records else 0.0,
         "retried_jobs": retried_jobs,
         "infra_retries": infra_retries,
@@ -353,6 +375,7 @@ def run_batch(
               f"{row['wall_seconds']}")
     print(f"\nbatch: {len(jobs)} job(s), {len(records)} attempt(s), parallel={parallel}, "
           f"wall={wall}s, infra_failures={still_infra}, "
+          f"void_failures={still_void}, "
           f"retried_jobs={retried_jobs} -> {batch_dir / 'batch.json'}")
     if state["stop"]:
         print(f"batch: stopped early ({state['stop']})")

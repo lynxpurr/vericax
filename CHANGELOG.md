@@ -4,6 +4,27 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Episodes whose agent read its task's files outside the sandbox are `void`
+  (spec/08 section 8, spec/11 section 3 rule 4). The sandbox and the scoring
+  instance are network-isolated; the agent's own container is not, because it
+  has to reach the model gateway, and the public repository publishes every
+  task with its verifier source. In the B2R run five scored episodes (all at
+  1.000) had read their task's verifier there. After every episode the harness
+  now scans what the agent left (its two output streams, its state directory,
+  the proxy's command log) for content that exists only in the task package and
+  for requests to the repository; a hit is recorded with its evidence in
+  `logs/repository_access.json` and in `summary.json` under
+  `repository_access`. A void episode has no score, is never aggregated, and
+  `vericax batch` retries its job with a new episode like an infra failure,
+  without tripping the infra breaker (`void_attempts`, `void_failures` in
+  `batch.json`). The report matrix has a `void` column.
+- `scripts/check_repository_access.py` scans recorded episodes with the same
+  detector and lists what it flags; run it before publishing a set of results.
+- `tests/test_repository_access.py`: 21 offline tests.
+
 ## [0.3.1-alpha] - 2026-11-29
 
 A measurement-validity patch release. Two defects that the corrected rerun

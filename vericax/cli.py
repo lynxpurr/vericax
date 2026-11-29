@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from . import batch as batch_mod
-from . import config, lifecycle, scoring, validity
+from . import config, lifecycle, scoring, summary as summary_mod, validity
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -153,8 +153,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({k: summary[k] for k in
                           ("task_id", "episode_id", "score", "scoring_basis",
                            "error_category", "error", "run_mode", "tree_version",
-                           "kind", "challenge", "required_tool")}, indent=2))
-        return 0 if summary["scoring_basis"] != "infra" else 3
+                           "kind", "challenge", "required_tool", "repository_access")},
+                         indent=2))
+        # 3: no capability result (an infra failure, or an episode that is void)
+        return 0 if summary["scoring_basis"] not in (
+            "infra", summary_mod.SCORING_BASIS_VOID) else 3
 
     if args.command == "batch":
         if args.split and args.task:

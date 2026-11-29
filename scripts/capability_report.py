@@ -20,7 +20,9 @@ Only ``kind=capability`` episodes enter the means by default; ``kind=test`` and
 ``kind=debug`` are excluded unless ``--include-tests`` is given. ``infra``
 scoring failures are counted and reported, but never scored. An episode that
 reached its active time budget is a scored 0 (``scoring_basis =
-active_time_budget``, spec/03 section 2): it enters n and the mean.
+active_time_budget``, spec/03 section 2): it enters n and the mean. An episode
+whose agent read its task's files outside the sandbox is ``void`` (spec/11
+section 3.5): it is counted in a column of its own and never scored.
 """
 from __future__ import annotations
 
@@ -36,6 +38,7 @@ DEFAULT_RUNS = REPO / "runs"
 DEFAULT_TASKS = REPO / "tasks"
 NATIVE = "native_evaluator"
 TIME_BUDGET = "active_time_budget"          # scored 0: the agent ran out of its active time
+VOID = "void"                               # the agent read its task's files outside the sandbox
 SCORED = (NATIVE, TIME_BUDGET)
 
 
@@ -231,6 +234,7 @@ def aggregate(rows: list[dict], registry: dict[str, dict], *,
                   if it.get("scoring_basis") in SCORED and it.get("score") is not None]
         n = len(scored)
         infra = sum(1 for it in items if it.get("scoring_basis") == "infra")
+        void = sum(1 for it in items if it.get("scoring_basis") == VOID)
         errors = Counter(it.get("error_category") for it in items
                          if it.get("error_category"))
         usd_values = [_usd(it) for it in items]
@@ -260,6 +264,7 @@ def aggregate(rows: list[dict], registry: dict[str, dict], *,
             "min": min(scored) if scored else None,
             "max": max(scored) if scored else None,
             "infra": infra,
+            "void": void,
             "errors": dict(errors),
             "tokens_prompt": prompt_tokens,
             "tokens_completion": completion_tokens,
@@ -339,11 +344,17 @@ def render_markdown(report: dict, meta: dict) -> str:
         lines.append(f"- cost re-derived from the stored agent streams of "
                      f"{reextract['refreshed']} episode(s) (`--reextract-cost all`); "
                      f"{reextract['changed']} differ from the recorded values")
+    void_total = sum(cell["void"] for cell in report["cells"])
+    if void_total:
+        lines.append(f"- void episodes: {void_total} excluded (the agent read its task's "
+                     "files outside the sandbox; spec/11 section 3, rule 4)")
     for batch in meta.get("batches", []):
         # retries=/infra= come from batches that retry infra jobs themselves;
         # older records only have jobs= and verdict=.
         retries = "" if batch.get("retried_jobs") is None else (
             f" retries={batch['retried_jobs']} infra_attempts={batch['infra_attempts']}")
+        if batch.get("void_attempts"):
+            retries += f" void_attempts={batch['void_attempts']}"
         lines.append(
             f"- batch: `{batch['dir']}` adapter={batch['adapter']} "
             f"runs={batch['runs']} kind={batch['kind']} "
@@ -352,8 +363,8 @@ def render_markdown(report: dict, meta: dict) -> str:
         "",
         "## Capability × solver × stack",
         "",
-        "| capability | solver | stack | model | n | mean | min | max | infra | tokens/task | cache-read/task | $/task | active med (s) | errors |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| capability | solver | stack | model | n | mean | min | max | infra | void | tokens/task | cache-read/task | $/task | active med (s) | errors |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for cell in report["cells"]:
         active = ("-" if cell["active_median"] is None
@@ -366,7 +377,7 @@ def render_markdown(report: dict, meta: dict) -> str:
             f"| {cell['capability']} | {cell['solver']} | {cell['adapter']} | "
             f"{cell['model']} | {cell['n']} | {_fmt(cell['mean'])} | "
             f"{_fmt(cell['min'])} | {_fmt(cell['max'])} | {cell['infra']} | "
-            f"{tokens} | {cached} | {_fmt(cell['usd_per_task'], 4)} | "
+            f"{cell['void']} | {tokens} | {cached} | {_fmt(cell['usd_per_task'], 4)} | "
             f"{active} ({cell['active_coverage']}) | "
             f"{_errors_text(cell['errors'])} |")
     lines += [

@@ -463,6 +463,12 @@ _INFRA = {"episode_id": "ep", "score": 0.0, "scoring_basis": summary_mod.SCORING
           "error_category": "infra_incomplete", "error": "sandbox lost",
           "result_dir": "/tmp/ep"}
 
+# the agent read its task's files outside the sandbox: no score either way
+_VOID = {"episode_id": "ep", "score": None, "scoring_basis": summary_mod.SCORING_BASIS_VOID,
+         "error_category": "integrity_repository_access",
+         "error": "agent read the task's files outside the sandbox (verifier_source)",
+         "result_dir": "/tmp/ep", "repository_access": {"verdict": "void"}}
+
 
 class BatchReliabilityTests(unittest.TestCase):
     def setUp(self):
@@ -524,6 +530,38 @@ class BatchReliabilityTests(unittest.TestCase):
         self.assertEqual(payload["verdict"], "pass")
         self.assertEqual(payload["attempts"], 3)
         self.assertEqual(payload["retried_jobs"], 0)
+
+    def test_a_void_job_is_retried_with_a_new_episode(self):
+        # spec/11 section 3, rule 4: retried like an infra job, counted on its own
+        self.outcomes[(2, 1)] = _VOID
+        payload = self._batch()
+        self.assertEqual(payload["verdict"], "pass_after_retry")
+        self.assertEqual(payload["attempts"], 4)
+        self.assertEqual((payload["void_attempts"], payload["void_failures"]), (1, 0))
+        self.assertEqual((payload["infra_attempts"], payload["infra_failures"]), (0, 0))
+        self.assertEqual(payload["first_pass_void"], 1)
+        attempts = {row["attempt"]: row for row in payload["episodes"] if row["run_index"] == 2}
+        self.assertEqual(attempts[1]["scoring_basis"], "void")
+        self.assertIsNone(attempts[1]["score"])
+        self.assertEqual(attempts[1]["repository_access"]["verdict"], "void")
+        self.assertEqual(attempts[2]["scoring_basis"], "native_evaluator")
+        self.assertNotEqual(attempts[1]["episode_id"], attempts[2]["episode_id"])
+
+    def test_a_job_that_stays_void_fails_the_batch(self):
+        for attempt in (1, 2, 3):
+            self.outcomes[(1, attempt)] = _VOID
+        payload = self._batch()
+        self.assertEqual(payload["verdict"], "FAIL")
+        self.assertEqual((payload["void_attempts"], payload["void_failures"]), (3, 1))
+
+    def test_void_results_do_not_trip_the_infra_breaker(self):
+        # the breaker means the host is sick; a lookup means the agent was curious
+        for index in (1, 2, 3):
+            for attempt in (1, 2, 3):
+                self.outcomes[(index, attempt)] = _VOID
+        payload = self._batch()
+        self.assertIsNone(payload["stopped"])
+        self.assertEqual(payload["void_failures"], 3)
 
     def test_retries_are_capped_per_job(self):
         for attempt in (1, 2, 3):

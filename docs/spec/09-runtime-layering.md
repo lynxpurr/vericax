@@ -178,6 +178,7 @@ Phase 1 用**同镜像**启动一个独立 VM（从同一 qcow2 派生；专用�
 | run | agent 崩溃（非零退出） | `agent_error`（提案） | freeze → score | 是（verifier 结论） |
 | run | 到截止 | `active_time_budget_exhausted` | 杀进程组 → freeze → 0 | 是（0） |
 | run | 模型 API 中断 | `api_interruption` | 停止；按策略重试 | 否 |
+| run | agent 在沙箱之外读到本题文件 | `integrity_repository_access` | freeze → 不评分；写 `logs/repository_access.json`；按 infra 重试（新 episode） | 否（`scoring_basis=void`） |
 | run | sandbox 控制通道失联 | `infra_incomplete` | 确认失联后立即停 agent（首错后 1 分钟内），写 `logs/sandbox-loss.json`，不 freeze | 否 |
 | run | CLI policy 拒绝工件写入 | `artifact_write_rejected`（提案） | 记录；不按能力 0 计；可提示换合法生成路径 | 否（verifier 仍可判 False） |
 | run | 长循环探测 CGX/格式 | `agent_stalled` | 早停/换策略提示 | verifier 通过则有效；失败则排除 |

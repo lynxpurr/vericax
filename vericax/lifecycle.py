@@ -3,7 +3,9 @@
 Everything here is stack-agnostic (rule A1): per-stack behavior comes from the
 adapter TOML only. Failure semantics follow spec/09 section 9 - infra failures
 are recorded with ``scoring_basis="infra"`` and never presented as capability
-results; capability failures go through the tier-1 verifier.
+results; capability failures go through the tier-1 verifier. An episode whose
+agent read its task's files outside the sandbox is recorded with
+``scoring_basis="void"`` and no score (``repository_access``, spec/08 section 8).
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import adapters as adapters_mod
-from . import config, freeze, host, scoring, summary as summary_mod, validity
+from . import config, freeze, host, repository_access, scoring, summary as summary_mod, validity
 from .agent_runner import run_agent, cleanup_container
 from .errors import (
     EpisodeError,
@@ -25,6 +27,7 @@ from .errors import (
     CAT_INFRA_INCOMPLETE,
     CAT_TIME_BUDGET,
     CAT_AGENT_ERROR,
+    CAT_INTEGRITY,
 )
 from .proxy import ProxyServer, temp_socket_path
 from .sandbox_vm import SandboxBootError, SandboxUnavailable, SandboxVM
@@ -575,11 +578,15 @@ def run_episode(
     tree_version: str | None = None,
     challenge: str | None = None,
     image_override: str | Path | None = None,
+    agent_egress: str | None = None,
 ) -> tuple[dict, Path]:
     """One full episode. Returns (summary_dict, episode_dir).
 
     ``challenge`` overrides the generated L6 token (tests/audit only). Normal
     runs let ``episode_challenge`` mint a fresh one per episode.
+    ``agent_egress`` states what the caller established about the agent
+    container's network before the episode (``summary.AGENT_EGRESS_*``); it
+    decides whether a request to the repository could have succeeded.
     """
     if run_mode not in summary_mod.RUN_MODES:
         raise SystemExit(f"run_mode must be one of {summary_mod.RUN_MODES}")
@@ -629,6 +636,11 @@ def run_episode(
     manifest: dict | None = None
     sandbox_isolated: bool | None = None
     boot_attempts = 0
+    # What the harness established about the agent container's egress (set by
+    # the caller; None when nothing was), and what the agent's own records then
+    # showed about its task's files.
+    agent_egress = agent_egress
+    access = repository_access.AccessScan()
 
     def stop_proxy() -> None:
         nonlocal proxy, proxy_dir
@@ -731,6 +743,20 @@ def run_episode(
             "container": agent_result.container,
         }, indent=2) + "\n")
 
+        # ---- did the agent read its task's files outside the sandbox?
+        # Read from the agent's own records before anything else touches the
+        # episode; the evidence is kept whatever happens next.
+        access = repository_access.scan(
+            episode_dir,
+            {"stdout": agent_result.stdout, "stderr": agent_result.stderr},
+            repository=repository_access.public_repository(),
+            challenge=challenge,
+            egress_restricted=agent_egress == summary_mod.AGENT_EGRESS_RESTRICTED,
+        )
+        repository_access.write_evidence(
+            logs_dir, access, task_id=task_id, episode_id=episode_dir.name,
+            agent_egress=agent_egress)
+
         # ---- sandbox lost mid-run: stop here. There is nothing to freeze, and
         # the evidence is captured before the container is removed.
         if proxy.sandbox_lost:
@@ -776,7 +802,16 @@ def run_episode(
         vm = None
 
         # ---- termination semantics (spec/08 section 7)
-        if agent_result.killed_by_deadline:
+        if access.verdict == repository_access.VOID:
+            # The agent read, or may have read, its task's files outside the
+            # sandbox. That is not a capability result in either direction: the
+            # artifacts above stay frozen as evidence, nothing is scored, and
+            # the batch retries the job with a new episode.
+            error_category = CAT_INTEGRITY
+            error_detail = ("agent read the task's files outside the sandbox ("
+                            + ", ".join(access.classes) + ")")
+            score, basis, native_executed = None, summary_mod.SCORING_BASIS_VOID, False
+        elif agent_result.killed_by_deadline:
             error_category = CAT_TIME_BUDGET
             error_detail = f"deadline hit after {agent_result.duration_seconds:.0f}s"
             score = 0.0
@@ -886,6 +921,11 @@ def run_episode(
         scoring_network_isolated=score_result.network_isolated if score_result else None,
         challenge=challenge,
         required_tool=required_tool,
+        repository_access={
+            **access.as_dict(),
+            "evidence": "logs/repository_access.json" if agent_result else None,
+        },
+        agent_egress=agent_egress,
     )
     summary_path = summary_mod.write_summary(episode_dir, summary)
     print(f"run: episode {episode_dir.name} recorded -> {summary_path}")

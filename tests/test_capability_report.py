@@ -145,6 +145,24 @@ class AggregationTests(unittest.TestCase):
         self.assertEqual(cell["n"], 1)
         self.assertEqual(cell["infra"], 1)
 
+    def test_void_episodes_are_counted_not_scored(self):
+        # spec/11 section 3, rule 4: the agent read its task's files outside the
+        # sandbox. The episode has no score, is counted in a column of its own,
+        # and leaves the cell short for the n gate.
+        write_episode(self.runs, "a")
+        write_episode(self.runs, "b")
+        write_episode(self.runs, "c", scoring_basis="void", score=None,
+                      error_category="integrity_repository_access")
+        report = self._report()
+        cell = report["cells"][0]
+        self.assertEqual((cell["episodes"], cell["n"], cell["infra"], cell["void"]), (3, 2, 0, 1))
+        self.assertEqual(cell["mean"], 1.0)
+        text = capability_report.render_markdown(report, {"batches": []})
+        self.assertIn("| infra | void | tokens/task |", text)
+        self.assertIn("void episodes: 1 excluded", text)
+        gated = self._report(require_n=3)
+        self.assertTrue(any(check["level"] == "gate" for check in gated["checks"]))
+
     def test_time_budget_episode_is_a_scored_zero(self):
         # spec/03 section 2: an episode that used up its active time budget is
         # scored 0 on the basis active_time_budget and enters n and the mean.
