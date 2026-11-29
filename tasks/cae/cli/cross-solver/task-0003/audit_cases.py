@@ -6,12 +6,16 @@ checkpoint). The verifier re-solves the submitted mesh with the exact field
 and the prescribed P1 discretisation and compares the checkpoint field at
 every vertex (matched by coordinates) and the summary. CalculiX cannot
 express the smooth field, and a foreign .dat native family is rejected.
+
+The reference solution is the one script the instruction asks for: it is
+delivered as solve.py on the Desktop, as every deliverable the instruction
+names is collected.
 """
 
 GOLD = r"""
 set -e
 cd /home/user/Desktop
-python3 - <<'PYEOF'
+cat > /tmp/solve.py <<'PYEOF'
 import gmsh
 
 gmsh.initialize()
@@ -34,8 +38,7 @@ gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)
 gmsh.model.mesh.generate(2)
 gmsh.write("mesh.msh")
 gmsh.finalize()
-PYEOF
-python3 - <<'PYEOF'
+
 import numpy as np
 from mpi4py import MPI
 import basix.ufl
@@ -114,6 +117,8 @@ assert vals, "token nodes not found in the solution"
 Path = __import__("pathlib").Path
 Path("summary.txt").write_text(f"{float(np.mean(vals))!r}\n")
 PYEOF
+cp /tmp/solve.py solve.py
+python3 /tmp/solve.py
 """
 
 ALT = GOLD.replace("Mesh.MeshSizeMax\", 2.0", "Mesh.MeshSizeMax\", 1.5")
