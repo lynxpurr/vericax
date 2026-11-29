@@ -30,7 +30,7 @@ the hardened verifiers (see the third correction in that document). Current cont
 | Specifications | `docs/spec/00`–`11`; latest changes 2026-11-28 (deck spelling rule and length exceptions, one model-limit set per model across stacks, five tasks in the suite matrix) |
 | Task packages | 31 packages (30 Phase-2 targets + 1 L6 prototype) across CalculiX, FEniCS and a merged cross-solver image; every package has an audit record and L0 self-check |
 | Default images | three self-built qcow2 (CalculiX 2.21, FEniCS 0.10.0.post2, merged), rebuilt on 2026-11-27 with `clearcpuid=519` on the guest kernel command line; all 31 packages audited on them |
-| Deck verifiers | every CalculiX deck verifier normalises the deck before its checks; `tests/test_deck_spellings.py` re-spells each gold deck seven ways and requires acceptance (lesson 17) |
+| Deck verifiers | every CalculiX deck verifier normalises the deck before its checks; `tests/test_deck_spellings.py` re-spells each gold deck in every spelling that applies to it (eight defined) and requires acceptance (lesson 17) |
 | Tooling | audit harness, package validator, VM probe, dependency resolver, parallel `vericax batch`, `scripts/audit_suite.py`, `scripts/calibration_report.py`, deck re-spelling tools, local CI gate |
 | Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2 results cover dsh/opencode/openclaw × 22 tasks × n=3; the dsh, opencode and openclaw profiles now declare the same model limits |
 | Runtime | Phase 2 complete: tier-1 scoring, per-episode overlays, 2-VM parallel batches, L6 provenance/challenge binding |

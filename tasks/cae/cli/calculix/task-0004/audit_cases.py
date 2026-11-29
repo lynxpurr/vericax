@@ -403,6 +403,14 @@ U,
 
 DSLOAD_CASE = _re_spelled(GOLD, {"solution.inp": SPELLING_DSLOAD})
 
+# The same pressure on an element surface (*Surface) loaded through *DSLOAD with
+# the surface name: a rejected B2R deck of 2026-11-28 used it.
+SPELLING_SURFACE = SPELLING_DSLOAD.replace(
+    "*DSLOAD\n1, P4, 50.0",
+    "*Surface, Type=ELEMENT, Name=VCAX_INNER_SURF\n1, S4\n*DSLOAD\nVCAX_INNER_SURF, P, 50.0")
+assert "VCAX_INNER_SURF, P, 50.0" in SPELLING_SURFACE
+SURFACE_CASE = _re_spelled(GOLD, {"solution.inp": SPELLING_SURFACE})
+
 CASES = [
     ("P1 positive (gold)", GOLD, ("true",)),
     ("P2 robust (gold re-run)", GOLD, ("true",)),
@@ -410,6 +418,7 @@ CASES = [
     ("A2 alternative legal (explicit elset cards)", ALT2, ("true",)),
     ("A3 alternative legal (every spelling at once)", SPELLINGS, ("true",)),
     ("A4 alternative legal (*DSLOAD and the element number for the pressure)", DSLOAD_CASE, ("true",)),
+    ("A5 alternative legal (*Surface and a *DSLOAD on the surface)", SURFACE_CASE, ("true",)),
     ("N1 empty delivery", "", ("false",)),
     ("N2 pressure tampered", WRONG_PRESSURE, ("false",)),
     ("N3 pressure on outer surface", OUTER_PRESSURE, ("false",)),

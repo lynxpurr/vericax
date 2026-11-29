@@ -268,6 +268,42 @@ def rounded_loads(text: str) -> str | None:
     return "\n".join(lines) + "\n" if changed else None
 
 
+def surface_pressure(text: str) -> str | None:
+    """A face pressure on one element becomes a ``*SURFACE`` of that face and a
+    ``*DSLOAD`` row on the surface (``surface, P, magnitude``)."""
+    lines = text.splitlines()
+    elsets, _nsets = set_members(lines)
+    new_cards: list[str] = []
+    counter = 0
+    changed = False
+    for base, start, data in _cards(lines):
+        if base not in ("*DLOAD", "*DSLOAD") or not data:
+            continue
+        rows = {}
+        for i in data:
+            toks = _tokens(lines[i])
+            members = [int(toks[0])] if INT.match(toks[0]) else elsets.get(toks[0].upper(), []) if toks else []
+            if (len(toks) != 3 or len(members) != 1 or not re.fullmatch(r"P[1-6]", toks[1].upper())
+                    or not NUM.match(toks[2])):
+                rows = {}
+                break
+            rows[i] = (members[0], toks[1].upper()[1:], toks[2])
+        if not rows:
+            continue
+        for i, (element, face, value) in rows.items():
+            counter += 1
+            name = f"VCAX_S{counter}"
+            new_cards += [f"*Surface, type=ELEMENT, name={name}", f"{element}, S{face}"]
+            lines[i] = f"{name}, P, {value}"
+        lines[start] = "*DSLOAD"
+        changed = True
+    if not changed:
+        return None
+    at = _first_step(lines)
+    lines[at:at] = ["** element surfaces named by the pressure rows"] + new_cards
+    return "\n".join(lines) + "\n"
+
+
 VARIANTS = (
     ("generate_sets", generate_sets),
     ("boundary_on_sets", boundary_on_sets),
@@ -276,6 +312,7 @@ VARIANTS = (
     ("two_coordinate_nodes", two_coordinate_nodes),
     ("load_targets_by_id", load_targets_by_id),
     ("rounded_loads", rounded_loads),
+    ("surface_pressure", surface_pressure),
 )
 
 
