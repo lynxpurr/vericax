@@ -1,0 +1,17 @@
+[Unit]
+Description=VeriCAx egress guard for agent containers (nftables)
+Documentation=file://usr/local/share/doc/vericax-egress-guard/README.md
+After=docker.service
+Requires=docker.service
+# a docker restart is followed by a reload of the table
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/vericax-egress-guard load
+# the table starts with an empty gateway set: fill it before the unit is up
+ExecStartPost=/usr/local/sbin/vericax-egress-refresh
+
+[Install]
+WantedBy=multi-user.target

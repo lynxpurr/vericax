@@ -36,6 +36,7 @@ v0.3.0-alpha and two on v0.3.1-alpha; and [B2](docs/results/2026-11-24-b2.md),
 | Tooling | audit harness, package validator, VM probe, dependency resolver, parallel `vericax batch`, `scripts/audit_suite.py`, `scripts/calibration_report.py`, deck re-spelling tools, local CI gate |
 | Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2R results cover dsh/opencode/openclaw × 27 tasks × n=3 (B2: 22); the dsh, opencode and openclaw profiles now declare the same model limits |
 | Runtime | Phase 2 complete: tier-1 scoring, per-episode overlays, 2-VM parallel batches, L6 provenance/challenge binding |
+| Agent egress | agent containers join a docker network of their own behind an nftables allow-list for the model gateway (`deploy/egress-guard`, installed once with sudo); a capability run does not start while the probe shows the guard inactive; an episode whose agent read its task's files outside the sandbox is void and is retried (`scripts/check_repository_access.py` scans recorded episodes) |
 | Results | [B2R](docs/results/2026-11-29-b2r.md): 27 tasks × 3 stacks × n=3, 25 tasks on v0.3.0-alpha and two on v0.3.1-alpha; [B2](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite, with its corrections |
 | CI | GitHub Actions (green on `main` and `develop` since 2026-11-22); `scripts/ci_local.sh` mirrors the workflow offline |
 
@@ -65,6 +66,11 @@ python scripts/check_setup.py --snapshot CalculiX-2.21   # drop the flag for all
 
 The audit boots one VM, regenerates the ground truth from the gold case, runs
 every audit case in `audit_cases.py`, and writes `ground_truth/audit.md`.
+
+Capability runs need the agent egress guard (the agent's own container must
+reach the model gateway and nothing else): `sudo deploy/egress-guard/install.sh`
+once, then `bin/vericax egress --probe <agent image>` to see what an agent
+container can reach. See [deploy/egress-guard](deploy/egress-guard/README.md).
 
 ## What a task package contains
 

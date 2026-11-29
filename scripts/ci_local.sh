@@ -29,7 +29,11 @@ echo "[ci-local] $checked task package(s) match their manifests"
 
 echo "[ci-local] offline validity, audit-tooling, capability-report and reliability tests"
 "$PY" -m unittest tests.test_validity tests.test_audit_tooling \
-    tests.test_capability_report tests.test_runtime_reliability tests.test_calibration_report tests.test_adapter_profiles tests.test_deck_spellings
+    tests.test_capability_report tests.test_runtime_reliability tests.test_repository_access tests.test_egress tests.test_calibration_report tests.test_adapter_profiles tests.test_deck_spellings
+
+echo "[ci-local] egress guard scripts (offline)"
+deploy/egress-guard/test-offline.sh | tail -1
+python3 deploy/egress-guard/test-offline-mutations.py | tail -4
 
 echo "[ci-local] repository hygiene"
 "$PY" scripts/check_repo_hygiene.py

@@ -2,7 +2,10 @@
 
 The three-way attribution (agent/harness/model) always describes one stack
 configuration; infra failures carry score 0 with ``scoring_basis="infra"``
-and are excluded from capability aggregation upstream.
+and are excluded from capability aggregation upstream. An episode whose agent
+read its task's files outside the sandbox is ``scoring_basis="void"`` with no
+score (``vericax/repository_access.py``, spec/08 section 8): it is excluded the
+same way and retried with a new episode.
 """
 from __future__ import annotations
 
@@ -12,6 +15,12 @@ from pathlib import Path
 SCORING_BASIS_NATIVE = "native_evaluator"
 SCORING_BASIS_TIME_BUDGET = "active_time_budget"
 SCORING_BASIS_INFRA = "infra"
+SCORING_BASIS_VOID = "void"
+
+# What the harness established about the agent container's egress before the
+# agent started: only the model gateway was reachable, or nothing was restricted.
+AGENT_EGRESS_RESTRICTED = "gateway_only"
+AGENT_EGRESS_OPEN = "open"
 
 RUN_MODES = ("rerun", "rescore")
 RUN_MODE_RERUN = "rerun"
@@ -55,6 +64,8 @@ def build_summary(
     scoring_network_isolated: bool | None = None,
     challenge: str | None = None,
     required_tool: str | None = None,
+    repository_access: dict | None = None,
+    agent_egress: str | None = None,
 ) -> dict:
     return {
         "task_id": task_id,
@@ -93,7 +104,12 @@ def build_summary(
         "network_isolation": {
             "sandbox": sandbox_network_isolated,
             "scoring": scoring_network_isolated,
+            # the agent's own container: "gateway_only", "open" or None (not established)
+            "agent_egress": agent_egress,
         },
+        # did the agent read its task's files outside the sandbox? (verdict clean /
+        # void / blocked_attempt; the evidence is logs/repository_access.json)
+        "repository_access": repository_access,
         # ---- L6 per-episode binding (spec/02 L6.3, spec/09 section 7.1)
         "challenge": challenge,
         "required_tool": required_tool,

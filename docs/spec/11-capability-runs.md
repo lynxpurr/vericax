@@ -22,7 +22,7 @@ usage 解析；可靠性/成本改进与难度校准见 spec/05 的下一阶段�
 - **episode**：一次完整 run（prepare → run → freeze → score → record），落在
   `runs/ep-*/`，以 `summary.json` 为准。
 - **cell**：`capability × solver × agent 栈 × model × tree_version` 的聚合单元。
-- **n**：同一 task 在同一 cell 内**成功评分**的次数；`scoring_basis=infra` 不计入。
+- **n**：同一 task 在同一 cell 内**成功评分**的次数；`scoring_basis=infra` 或 `void` 不计入。
 - **batch**：一次受控的 episode 集合，固定 tasks / stacks / n / 预算。
 - **solver**：任务 JSON 的 `snapshot`（CalculiX-2.21 / FEniCS / VeriCAx-merged）。
 - **tree_version**：任务包内容指纹（spec/03）；不同 tree 的结果不可合并。
@@ -41,6 +41,9 @@ usage 解析；可靠性/成本改进与难度校准见 spec/05 的下一阶段�
    `vericax batch` 自 2026-11-26 起自动执行该重试：首轮跑完后统一重试，连续 3 次 infra
    熔断；每个 attempt 都进 `batch.json`（`attempt`、`infra_attempts`、`infra_rate`、
    `retried_jobs`），报告 infra 率时失败的重试也要计入。
+   `void` 集（agent 在沙箱之外读到本题文件，spec/08 §8）按同一规则重试，但不触发熔断：`batch.json`
+   另计 `void_attempts` / `void_failures`，重试用尽仍是 void 的 job 使 batch 失败。agent 容器的出网
+   白名单（spec/09 §5）生效后被拦下的请求记 `blocked_attempt`，该集照常计入。
 5. **成本**：只有 `cost.usd_estimate` 全部可用时才聚合 $/题；订阅制网关（如 Bailian
    Token Plan）没有 USD 单价时，报告 **token/题** 并写 `$/题 n/a`，不得静默按价目表
    估算。token 计数始终记录。token/题 = prompt + completion，不含缓存读取；栈单独上报的
@@ -102,7 +105,7 @@ B2 结果表里的 `n/a` 是修复前的记录，可用本地 episode 离线重�
 
 | 门 | 时点 | 通过条件 |
 |---|---|---|
-| **G0** | B0 前 | agent 镜像存在；`DEEPSEEK_API_KEY` 已注入（不落盘）；三张镜像可解析；磁盘 ≥20 GB；`capability_report.py` 离线测试通过 |
+| **G0** | B0 前 | agent 容器的出网白名单生效（探针：网关通、其余不通；spec/09 §5）；agent 镜像存在；`DEEPSEEK_API_KEY` 已注入（不落盘）；三张镜像可解析；磁盘 ≥20 GB；`capability_report.py` 离线测试通过 |
 | **G1** | B0 后 | 27 episodes 中每个 task 内部 tree 一致；native 评分 ≥90%；infra ≤10%；聚合表可生成；实测 $/题与 wall/episode 已记录 |
 | **G2** | B1 后 | 六类 capability 均达到 n=3；三张镜像均跑通（含 merged + L6）；方差与成本已知；决定 B2 范围/预算 |
 | **G3** | B2 后 | 每个 cell n=3；报告字段齐全（spec/10 §8）；owner 复核后才可发布 |
@@ -163,8 +166,8 @@ python3 scripts/capability_report.py \
   --require-n 3 --out docs/results/<date>-<batch>.md
 ```
 
-输出 **capability × solver × 栈** 矩阵，每行包含：n、均值、min、max、infra 数、
-token/题、$/题、活跃时长中位（覆盖率）、错误分类、model；per-task 表另有 split 与
+输出 **capability × solver × 栈** 矩阵，每行包含：n、均值、min、max、infra 数、void 数
+（2026-11-29）、token/题、$/题、活跃时长中位（覆盖率）、错误分类、model；per-task 表另有 split 与
 tree_version。同一 task 内混树或 n<3 时脚本以非零状态退出。原始 `runs/` 保留本地，
 不入库。
 
@@ -176,7 +179,7 @@ tree_version。同一 task 内混树或 n<3 时脚本以非零状态退出。原
 checkout，`tree_version` 不是该题当前 manifest 的集会被列为 excluded、不进矩阵：题目改过之后
 （修 verifier、改题面），之前的集不再说明当前题目。
 
-矩阵只排除 infra 尝试。用完活动时间预算的集（`scoring_basis = active_time_budget`，spec/03 §2
+矩阵只排除 infra 尝试和 void 集。用完活动时间预算的集（`scoring_basis = active_time_budget`，spec/03 §2
 记 0）是有效集，计入 n 和均值；`capability_report.py` 同样处理。2026-11-28 之前的两个脚本一个把它
 算成 infra、一个两边都不计，T2 的 dsh × task-0013 因此被报成 n=2 均值 1.000（正确是 n=3 均值
 0.667）；B2 没有这种集，已发布数字不受影响。

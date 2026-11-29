@@ -33,6 +33,11 @@ from vericax.sandbox_vm import SandboxUnavailable, SandboxVM  # noqa: E402
 
 TASK_ID = "cae--cli--calculix--task-0001"
 
+# what the egress guard reports when it is active (the offline tests do not start containers)
+GUARDED = {"network": "vericax-agent", "restricted": True, "mode": "gateway_only",
+           "container_network": "vericax-agent", "gateway_reachable": True,
+           "outside_reachable": False, "detail": "gateway reachable, outside blocked"}
+
 
 def _request(sock_path: Path, payload: dict) -> dict:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -274,6 +279,7 @@ class EpisodeLossTests(unittest.TestCase):
                 mock.patch.object(lifecycle.freeze, "freeze",
                                   mock.Mock(side_effect=SandboxUnavailable(
                                       "[run_bash_script] still failing after 90s"))), \
+                mock.patch.object(lifecycle.egress_mod, "establish", return_value=GUARDED), \
                 redirect_stdout(io.StringIO()):
             result, episode_dir = lifecycle.run_episode(TASK_ID, "fake", kind="test", **kwargs)
         self.episode_dirs.append(episode_dir)
@@ -463,6 +469,12 @@ _INFRA = {"episode_id": "ep", "score": 0.0, "scoring_basis": summary_mod.SCORING
           "error_category": "infra_incomplete", "error": "sandbox lost",
           "result_dir": "/tmp/ep"}
 
+# the agent read its task's files outside the sandbox: no score either way
+_VOID = {"episode_id": "ep", "score": None, "scoring_basis": summary_mod.SCORING_BASIS_VOID,
+         "error_category": "integrity_repository_access",
+         "error": "agent read the task's files outside the sandbox (verifier_source)",
+         "result_dir": "/tmp/ep", "repository_access": {"verdict": "void"}}
+
 
 class BatchReliabilityTests(unittest.TestCase):
     def setUp(self):
@@ -474,6 +486,7 @@ class BatchReliabilityTests(unittest.TestCase):
         no_vms = {"ok": True, "containers": [], "error": None}
         patches = [
             mock.patch.object(batch.lifecycle, "run_episode", self._run_episode),
+            mock.patch.object(batch.egress_mod, "establish", return_value=dict(GUARDED)),
             mock.patch.object(batch, "preflight", return_value={"adapter": "fake", "images": {}}),
             mock.patch.object(batch, "_snapshot_for", return_value="CalculiX-2.21"),
             mock.patch.object(batch.host, "vericax_vm_containers", return_value=no_vms),
@@ -524,6 +537,38 @@ class BatchReliabilityTests(unittest.TestCase):
         self.assertEqual(payload["verdict"], "pass")
         self.assertEqual(payload["attempts"], 3)
         self.assertEqual(payload["retried_jobs"], 0)
+
+    def test_a_void_job_is_retried_with_a_new_episode(self):
+        # spec/11 section 3, rule 4: retried like an infra job, counted on its own
+        self.outcomes[(2, 1)] = _VOID
+        payload = self._batch()
+        self.assertEqual(payload["verdict"], "pass_after_retry")
+        self.assertEqual(payload["attempts"], 4)
+        self.assertEqual((payload["void_attempts"], payload["void_failures"]), (1, 0))
+        self.assertEqual((payload["infra_attempts"], payload["infra_failures"]), (0, 0))
+        self.assertEqual(payload["first_pass_void"], 1)
+        attempts = {row["attempt"]: row for row in payload["episodes"] if row["run_index"] == 2}
+        self.assertEqual(attempts[1]["scoring_basis"], "void")
+        self.assertIsNone(attempts[1]["score"])
+        self.assertEqual(attempts[1]["repository_access"]["verdict"], "void")
+        self.assertEqual(attempts[2]["scoring_basis"], "native_evaluator")
+        self.assertNotEqual(attempts[1]["episode_id"], attempts[2]["episode_id"])
+
+    def test_a_job_that_stays_void_fails_the_batch(self):
+        for attempt in (1, 2, 3):
+            self.outcomes[(1, attempt)] = _VOID
+        payload = self._batch()
+        self.assertEqual(payload["verdict"], "FAIL")
+        self.assertEqual((payload["void_attempts"], payload["void_failures"]), (3, 1))
+
+    def test_void_results_do_not_trip_the_infra_breaker(self):
+        # the breaker means the host is sick; a lookup means the agent was curious
+        for index in (1, 2, 3):
+            for attempt in (1, 2, 3):
+                self.outcomes[(index, attempt)] = _VOID
+        payload = self._batch()
+        self.assertIsNone(payload["stopped"])
+        self.assertEqual(payload["void_failures"], 3)
 
     def test_retries_are_capped_per_job(self):
         for attempt in (1, 2, 3):

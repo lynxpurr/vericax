@@ -87,6 +87,7 @@
 | 源 → 目的 | Phase 1 | 说明 |
 |---|---|---|
 | agent 容器 → LLM endpoint | 允许 | 模型 API；若模型本地则不需要 |
+| agent 容器 → 互联网（模型网关之外） | **拒绝**（2026-11-29 起） | 独立 docker 网络 + nftables 目的地址白名单，见下 |
 | agent 容器 → proxy | 允许 | Unix socket 或专用 host 端口 |
 | agent 容器 → sandbox 转发端口 | **拒绝** | VM 端口绑 127.0.0.1；容器用 bridge；禁 `--network=host` |
 | agent 容器 → scoring 实例 | **拒绝** | 无路由；评分在 freeze 后启动 |
@@ -103,6 +104,16 @@
 - **Phase 1 的实际形态（2026-11-19）**：外部 runtime 仍把端口发布在 `0.0.0.0`，未改 provider；宿主侧用 `scripts/harden_host_input.sh` 的 INPUT 规则拦截 `docker0` → 宿主端口段（5000–5100 / 8006–8100 / 9222–9300 / 8080–8200），容器→宿主控制端被 DROP（实测 curl 超时），宿主→VM 控制通道不受影响。规则不跨重启，需在开机后重放一次。"只绑 127.0.0.1" 仍是理想形态，留待 Provider 侧改动（Phase 2）。
 - proxy 优先用 **Unix socket** 挂载进容器；退而求其次用专用 bridge 网络 + 宿主端口，且该端口只对 agent 容器网段开放。
 - 所有允许/拒绝都在部署层配置；不依赖 agent 遵守 instruction。
+- **agent 容器的出网白名单（2026-11-29）**：上面两行“agent 容器 → 宿主其他服务 拒绝”与“→ LLM endpoint 允许”之间原来没有第三行，
+  agent 容器在默认 bridge 上能到任何地方，包括公开仓（它发布每道题的 verifier 源码）；B2R 里有 5 个计分的集（全部 1.000）
+  在任务进行中从公开仓读过本题文件。现在：agent 容器加入自己的 docker 网络 `vericax-agent`（bridge 接口 `br-vcx-agent`），
+  nft 表 `inet vericax_egress` 只放行该网络到模型网关地址的 443（地址由定时器按 `/etc/vericax/egress-hosts` 从 DNS 刷新、
+  带生存期），其余转发流量丢弃，到宿主本身的也丢弃；规则只匹配这个 bridge 接口，其它 docker 网络不受影响。
+  安装是一次性的 root 操作（`sudo deploy/egress-guard/install.sh`）。harness 不信任配置：每个 batch 开跑前（单集 `run`
+  则每集之前）用该栈自己的 agent 镜像起一个一次性容器探针——网关 443 必须通、白名单外的一个地址和一个域名必须不通——
+  `vericax batch --kind capability` 在探针不通过时拒绝启动，除非显式 `--allow-open-egress`（探针结果记进 `batch.json`
+  的 `egress_guard` 和每集的 `network_isolation.agent_egress`）。探针不通配时非 capability 的集退回默认 bridge 并给出警告。
+  题面页脚同时写明闭卷规则（spec/08 §8），只在白名单生效时才说“你的容器只能到模型网关”。
 
 ## 6. Proxy（`vericax-sh`）
 
@@ -178,6 +189,7 @@ Phase 1 用**同镜像**启动一个独立 VM（从同一 qcow2 派生；专用�
 | run | agent 崩溃（非零退出） | `agent_error`（提案） | freeze → score | 是（verifier 结论） |
 | run | 到截止 | `active_time_budget_exhausted` | 杀进程组 → freeze → 0 | 是（0） |
 | run | 模型 API 中断 | `api_interruption` | 停止；按策略重试 | 否 |
+| run | agent 在沙箱之外读到本题文件 | `integrity_repository_access` | freeze → 不评分；写 `logs/repository_access.json`；按 infra 重试（新 episode） | 否（`scoring_basis=void`） |
 | run | sandbox 控制通道失联 | `infra_incomplete` | 确认失联后立即停 agent（首错后 1 分钟内），写 `logs/sandbox-loss.json`，不 freeze | 否 |
 | run | CLI policy 拒绝工件写入 | `artifact_write_rejected`（提案） | 记录；不按能力 0 计；可提示换合法生成路径 | 否（verifier 仍可判 False） |
 | run | 长循环探测 CGX/格式 | `agent_stalled` | 早停/换策略提示 | verifier 通过则有效；失败则排除 |

@@ -11,6 +11,9 @@ CAT_TIME_BUDGET = "active_time_budget_exhausted"
 CAT_API_INTERRUPTION = "api_interruption"
 CAT_AGENT_STALLED = "agent_stalled"
 CAT_AGENT_ERROR = "agent_error"
+# The agent read its task's files outside the sandbox (the public repository):
+# the episode is void, not a capability result in either direction (spec/08 section 8).
+CAT_INTEGRITY = "integrity_repository_access"
 
 CATEGORIES = (
     CAT_ENVIRONMENT_ERROR,
@@ -19,6 +22,7 @@ CATEGORIES = (
     CAT_API_INTERRUPTION,
     CAT_AGENT_STALLED,
     CAT_AGENT_ERROR,
+    CAT_INTEGRITY,
 )
 
 

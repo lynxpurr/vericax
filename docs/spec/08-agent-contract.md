@@ -206,6 +206,7 @@ dir = ".dsh"                                     # 每 run 用独立 HOME 隔离
 | agent 在截止前 exit 0 | freeze → score | `null` | `native_evaluator` | verifier 结论 |
 | agent 在截止前 exit ≠0 | freeze → score | `agent_error`（提案，见 §8） | `native_evaluator` | verifier 结论 |
 | 到截止时间 | 杀进程组 → freeze | `active_time_budget_exhausted` | `active_time_budget` | `0` |
+| agent 在沙箱之外读到本题文件 | freeze → 不评分 → 记录 | `integrity_repository_access` | `void` | 不计分；按 infra 重试（新集） |
 | 运行时判定无进展 | 早停 → freeze → score | `agent_stalled` | `native_evaluator` | verifier 结论；若失败，聚合时排除 |
 | 模型 API 中断 | 停止 → 记录 | `api_interruption` | `infra` | 不计分；按策略重试 |
 | sandbox/proxy/评分实例故障 | 停止 → 记录 | `environment_error` / `infra_incomplete` | `infra` | 不计分 |
@@ -219,6 +220,7 @@ dir = ".dsh"                                     # 每 run 用独立 HOME 隔离
 ## 8. 错误分类与计分基础（与 spec/03 对齐）
 
 spec/03 当前枚举：`environment_error | infra_incomplete | active_time_budget_exhausted | api_interruption | agent_stalled`。
+2026-11-29 增补 `integrity_repository_access`（配 `scoring_basis=void`，见下）。
 
 本 spec 提出一个**待 spec/03 增补**的枚举 `agent_error`，用于"agent 非零退出但未到截止"的崩溃场景；在 spec/03 更新前，用 `error_category=agent_stalled` + `error="exit_nonzero"` 兜底，且不得静默改变聚合口径。
 
@@ -228,6 +230,18 @@ spec/03 当前枚举：`environment_error | infra_incomplete | active_time_budge
 - **能力失败是 0 分**：正常跑完但 verifier 判 False/0，属于能力结果，不是 infra。
 - **agent_stalled**：verifier 通过则分数有效（工件已交付）；verifier 失败则记录 `agent_stalled` 并在聚合中排除，避免把"卡死"伪装成"能力 0"。
 - **active_time_budget_exhausted**：按 spec/03 记 0，`scoring_basis=active_time_budget`；不跑 verifier 作为分数依据（可跑诊断，但不计分）。
+- **void（2026-11-29）**：沙箱和评分实例断网，agent 自己的容器不断——它必须连模型网关；公开仓又发布每道题的
+  verifier 源码。B2R 里有 5 个计分的集（全部 1.000）在任务进行中从公开仓读过本题文件，B2 在 `cross-solver/task-0003`
+  上仅有的两次通过也是这样来的。这样的集既不能说明能力也不能说明无能：它没有分数，不进聚合，batch 按 infra 的
+  重试规则以新集重试（不触发 infra 熔断）。判定只看 episode 自己留下的记录（agent 的两条输出流、状态目录、proxy
+  命令日志），证据写 `logs/repository_access.json`（密钥已抹去）：
+  - 题包内容特征（`VeriCAx verifier - `、`"integrity_policy"`、`VCAX_AUDIT_`）：一律 void，与网络无关；
+  - 只有对基准仓库的请求或检索时：agent 容器出网未受限按 void（无法证明它没有读到），已受限（spec/09 §5）则记
+    `blocked_attempt`，该集照常计入，报告里计数；
+  - thinking / reasoning / text 事件里的 URL 不算请求。
+
+  题面页脚自 v0.3.2-alpha 起写明这条规则；发布任何一批结果之前，先用 `scripts/check_repository_access.py`
+  回溯扫一遍留存的集。
 
 ## 9. 反作弊边界（契约层）
 
