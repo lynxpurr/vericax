@@ -220,6 +220,10 @@ def canonical_deck(text: str) -> str:
 # ---------------------------------------------------------------- deck parsing
 def inp_blocks(text: str) -> list[tuple[str, list[str]]]:
     text = canonical_deck(text)
+    return _surface_pressures(_blocks(text))
+
+
+def _blocks(text: str) -> list[tuple[str, list[str]]]:
     blocks: list[tuple[str, list[str]]] = []
     current: list[str] | None = None
     for raw in text.splitlines():
@@ -276,6 +280,56 @@ def _elsets(blocks) -> dict[str, list[int]]:
                     ids.extend(int(v) for v in vals)
             sets.setdefault(name.upper(), []).extend(ids)
     return sets
+
+
+def _surface_pressures(blocks) -> list[tuple[str, list[str]]]:
+    """A pressure on an element surface, spelled as the surface (*Surface,
+    Type=ELEMENT) and a *DSLOAD row that names it (``surface, P, magnitude``),
+    becomes the face-pressure rows of the surface's elements: face S<n> of the
+    surface is P<n>. The instruction of this task does not name the card, and
+    a rejected deck of 2026-11-28 used this spelling (spec/02 section 5). It is
+    read here and not in the copied normaliser: the only other gold deck with a
+    face pressure on one element is calculix/task-0013's, whose instruction
+    allows *Dload only, and a change to the normaliser would change the tree of
+    every verifier that carries a copy. A surface that carries the name of an
+    element set is not read as one: CalculiX resolves such a row as a row on
+    the element set, which is what the normaliser makes of it.
+    """
+    if not any(kw_base(kw) == "*SURFACE" for kw, _data in blocks):
+        return blocks
+    elsets = _elsets(blocks)
+    faces: dict[str, list[tuple[int, str]]] = {}
+    for kw, data in blocks:
+        if kw_base(kw) != "*SURFACE":
+            continue
+        name = kw_param(kw, "NAME")
+        if not name or (kw_param(kw, "TYPE") or "ELEMENT").upper() != "ELEMENT":
+            continue
+        for line in data:
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) != 2 or not re.fullmatch(r"[SP][1-6]", parts[1].upper()):
+                continue
+            target = parts[0]
+            members = ([int(target)] if target.lstrip("+-").isdigit()
+                       else elsets.get(target.upper(), []))
+            faces.setdefault(name.upper(), []).extend((e, parts[1].upper()[1:]) for e in members)
+    if not faces:
+        return blocks
+
+    out: list[tuple[str, list[str]]] = []
+    for kw, data in blocks:
+        if kw_base(kw) not in ("*DLOAD", "*DSLOAD"):
+            out.append((kw, data))
+            continue
+        rows: list[str] = []
+        for line in data:
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 3 and parts[1].upper() == "P" and parts[0].upper() in faces:
+                rows += [", ".join([str(e), "P" + n] + parts[2:]) for e, n in faces[parts[0].upper()]]
+            else:
+                rows.append(line)
+        out.append((kw, rows))
+    return out
 
 
 def _nsets(blocks) -> dict[str, list[int]]:
