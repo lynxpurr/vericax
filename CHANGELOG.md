@@ -4,7 +4,18 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.2-alpha] - 2026-11-29
+
+A measurement-validity release. The sandbox and the scoring instance of an
+episode are network-isolated; the agent's own container was not, and the
+public repository publishes every task with its verifier source. Five scored
+episodes of the B2R run had read their task's verifier there during the
+episode. This release closes that channel, records an episode whose agent
+nevertheless reads its task's files as void, and states the closed-book rule
+in the instruction. The suite stays at 31 packages, unchanged from
+v0.3.1-alpha, and no new capability number is published with it: the two
+cells whose episodes had reached the repository are measured again on this
+release and reported as an update of the B2R results document.
 
 ### Added
 - Episodes whose agent read its task's files outside the sandbox are `void`
@@ -44,6 +55,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   two addresses.
 - `tests/test_repository_access.py` (21) and `tests/test_egress.py` (22):
   offline tests.
+
+**Upgrade notes.** A capability run (`vericax run --kind capability`,
+`vericax batch`) does not start until the egress guard is installed and the
+probe passes: `sudo deploy/egress-guard/install.sh`, once, on the host that
+runs the agent containers. Test and debug runs fall back to the default
+bridge with a warning. The 31 task trees and the VM images are those of
+v0.3.1-alpha; the change is in the harness and in the instruction footer,
+which is harness-level text and changes no tree.
 
 ## [0.3.1-alpha] - 2026-11-29
 
