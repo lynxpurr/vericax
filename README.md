@@ -21,11 +21,11 @@ Alpha, under active development. The v0.3.1-alpha release ships the 31 task
 packages of v0.3.0-alpha with two measurement fixes found by the corrected
 rerun of B2, on the rebuilt VM images that fix the sandbox guest panic
 (v0.2.3-alpha; the root cause is documented), and with verifiers that accept
-every legal CalculiX deck spelling. It publishes no new capability number:
-the cells of the two tasks are measured again on it. B2 capability results
-are in [`docs/results/2026-11-24-b2.md`](docs/results/2026-11-24-b2.md); its
-CalculiX and software-selection cells are lower bounds until the rerun on
-the hardened verifiers (see the third correction in that document). Current contents:
+every legal CalculiX deck spelling. It publishes no new capability number.
+Capability results: [B2R](docs/results/2026-11-29-b2r.md), 27 tasks × 3 stacks × n=3,
+25 tasks on v0.3.0-alpha and two on v0.3.1-alpha; and
+[B2](docs/results/2026-11-24-b2.md), 22 tasks on the v0.2.0-alpha suite, with its
+corrections. Current contents:
 
 | Area | State |
 |---|---|
@@ -36,7 +36,7 @@ the hardened verifiers (see the third correction in that document). Current cont
 | Tooling | audit harness, package validator, VM probe, dependency resolver, parallel `vericax batch`, `scripts/audit_suite.py`, `scripts/calibration_report.py`, deck re-spelling tools, local CI gate |
 | Agent stacks | dsh 0.2.1-rc.5, pi 1.4.0, opencode 1.19.5, hermes 0.21.6, openclaw 2026.9.9; B2 results cover dsh/opencode/openclaw × 22 tasks × n=3; the dsh, opencode and openclaw profiles now declare the same model limits |
 | Runtime | Phase 2 complete: tier-1 scoring, per-episode overlays, 2-VM parallel batches, L6 provenance/challenge binding |
-| Results | [v0.2 B2 capability results](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite |
+| Results | [B2R](docs/results/2026-11-29-b2r.md): 27 tasks × 3 stacks × n=3 on 25 tasks of v0.3.0-alpha and two of v0.3.1-alpha; [B2](docs/results/2026-11-24-b2.md): 22 tasks × 3 stacks × n=3 on the v0.2.0-alpha suite |
 | CI | GitHub Actions (green on `main` and `develop` since 2026-11-22); `scripts/ci_local.sh` mirrors the workflow offline |
 
 ## Layout
