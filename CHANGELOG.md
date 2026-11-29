@@ -4,6 +4,39 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1-alpha] - 2026-11-29
+
+A measurement-validity patch release. Two defects that the corrected rerun
+of B2 found are fixed; the suite stays at 31 packages. It publishes no new
+capability number: the cells of the two tasks are measured again on this
+release and reported in a separate results document.
+
+### Fixed
+- `cross-solver/task-0003`: the instruction prescribed P2 Lagrange elements
+  and a checkpoint written with `write_function`; the reference solution and
+  the verifier use P1, and dolfinx 0.10 cannot write a P2 field on a P1 mesh.
+  A participant who followed the instruction could deliver only the vertex
+  values of a P2 solution, about 1e-3 from the re-solve against a tolerance
+  of 1e-4. The instruction and the brief now prescribe P1; `solve.py`, which
+  the instruction names as a deliverable, is collected and the reference
+  solution delivers it.
+- `calculix/task-0004`: the verifier rejected an eighth legal deck spelling,
+  a pressure on an element surface (`*Surface, Type=ELEMENT`) that a
+  `*DSLOAD` row names. It is read in this verifier only, so the tree of this
+  task is the only one that changes. `scripts/deck_variants.py` has the
+  eighth mechanical re-spelling, the audit of the task has case A5, and
+  `tests/test_deck_spellings.py` has a test for the spellings a participant
+  may write around the card and for the decks that must stay rejected.
+
+### Changed
+- `docs/lessons-2026-11-27-sandbox-loss.md` §8: the CPU feature that lets the
+  guest kernel arm shadow stacks reaches the guest only when the launcher
+  passes `migratable=no`; the fault is reproduced on the unmodified cloud
+  image, and `clearcpuid=519` holds there too.
+
+The `tree_version` of the two tasks changes; episodes recorded before this
+release are off-tree for them.
+
 ## [0.3.0-alpha] - 2026-11-28
 
 A measurement-validity release. Five tasks join the suite and the fifteen
