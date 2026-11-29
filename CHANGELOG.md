@@ -35,6 +35,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `vericax egress [--probe IMAGE]` shows the configuration and runs the probe.
   The instruction footer states the closed-book rule, and says that the
   container reaches the model gateway only when the guard is active.
+  `deploy/egress-guard/test-offline.sh` runs the install, guard and refresh
+  scripts against stub `nft`/`docker`/`systemctl`/`getent` without root (in the
+  workflow and the local gate), and `test-offline-mutations.py` requires it to
+  fail for each known bug put back. The first two real installs failed on bugs
+  `bash -n` cannot see: a table name that bash read as a command, and an
+  element list that paired addresses with lifetimes wrongly for a host with
+  two addresses.
 - `tests/test_repository_access.py` (21) and `tests/test_egress.py` (22):
   offline tests.
 

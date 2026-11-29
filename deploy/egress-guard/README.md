@@ -23,7 +23,7 @@ files is void and is retried (spec/08 section 8).
 | docker network | `vericax-agent`, `10.254.253.0/24`, bridge interface `br-vcx-agent` | the network every agent container joins while the guard is active |
 | nftables table | `/etc/vericax/egress.nft`, table `inet vericax_egress` | from that bridge: accept to the addresses in the set `gateways` on 443, drop everything else that is forwarded, drop everything to the host itself |
 | gateway set | refreshed from `/etc/vericax/egress-hosts` | the resolved addresses of the model gateway, each with a lifetime of 15 minutes |
-| `vericax-egress-guard.service` | oneshot, after docker | loads the table at boot and after every docker restart, then fills the set |
+| `vericax-egress-guard.service` | oneshot, after docker | loads the rules at boot and after every docker restart, then fills the set; the rules file is in the reload form (declare the table and the chains, flush the chains, add the rules), so loading it again replaces the rules without a gap and keeps the set |
 | `vericax-egress-refresh.timer` | every five minutes | re-adds the gateway's addresses with a fresh lifetime |
 
 Containers on any other docker network are not matched: every rule names the
@@ -60,6 +60,26 @@ nor a name outside the allow-list did. The same line is the first thing every
 `vericax batch` does; a capability batch stops with a message when the probe
 does not say so. `vericax run --kind capability` does the same for one
 episode.
+
+## Test it without root
+
+```bash
+deploy/egress-guard/test-offline.sh
+```
+
+runs the three scripts end to end against stub `nft`, `docker`, `systemctl`, `id`,
+`ip` and `getent` under a temporary `DESTDIR`, and checks the order of the
+calls and the exact arguments of every `nft` command.
+`deploy/egress-guard/test-offline-mutations.py` puts known bugs back and
+requires the test to fail for each.
+
+Both exist because the first two real installs failed on bugs `bash -n`
+cannot see: the first version of `vericax-egress-guard` read
+`TABLE=inet vericax_egress`, which bash takes as a command; the refresh script
+built its element list with a reused `printf` format, which pairs addresses and
+lifetimes wrongly as soon as a host has two addresses (the gateway has two).
+The second real install proved that `nft` accepts the rules file; the first
+proved nothing else.
 
 ## Check, repair, remove
 
