@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SRC = Path("/home/zenz/projects/vericax-gate/deploy/egress-guard")
+SRC = Path(__file__).resolve().parent      # the directory this script lives in
 
 MUTATIONS = {
     "the printf list of the refresh script (second real install)":
