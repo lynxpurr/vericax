@@ -17,12 +17,14 @@ The first principle:
 
 ## Status
 
-Alpha, under active development. The v0.3.0-alpha release ships 31 task
-packages with the current tooling under MIT, on the rebuilt VM images that
-fix the sandbox guest panic (v0.2.3-alpha; the root cause is documented), and
-with verifiers that accept every legal CalculiX deck spelling. B2 capability
-results are in [`docs/results/2026-11-24-b2.md`](docs/results/2026-11-24-b2.md);
-its CalculiX and software-selection cells are lower bounds until the rerun on
+Alpha, under active development. The v0.3.1-alpha release ships the 31 task
+packages of v0.3.0-alpha with two measurement fixes found by the corrected
+rerun of B2, on the rebuilt VM images that fix the sandbox guest panic
+(v0.2.3-alpha; the root cause is documented), and with verifiers that accept
+every legal CalculiX deck spelling. It publishes no new capability number:
+the cells of the two tasks are measured again on it. B2 capability results
+are in [`docs/results/2026-11-24-b2.md`](docs/results/2026-11-24-b2.md); its
+CalculiX and software-selection cells are lower bounds until the rerun on
 the hardened verifiers (see the third correction in that document). Current contents:
 
 | Area | State |
