@@ -135,6 +135,48 @@ class DeckSpellingTests(unittest.TestCase):
             self.assertIn("    text = canonical_deck(text)\n", text, f"{path}: inp_blocks does not call it")
         self.assertGreaterEqual(carriers, 15)
 
+    def test_the_surface_pressure_spellings_of_calculix_task_0004(self):
+        # The eighth spelling can only occur in this task, which reads it in a
+        # function of its own (its verifier says why). These are the ways a
+        # participant may write it, and the decks that must stay rejected.
+        self._task = CALCULIX + "task-0004"
+        gold = (REPO / "tasks/cae/cli/calculix/task-0004/ground_truth/solution.inp").read_text()
+        load = "*Dload\nInner, P4, 50.0"
+        self.assertIn(load, gold)
+
+        def deck(surface, face, value="50.0"):
+            return gold.replace(load, f"*Surface, Type=ELEMENT, Name={surface}\n{face}\n"
+                                      f"*Dsload\n{surface}, P, {value}")
+
+        accepted = [
+            ("the element number", deck("Surf", "1, S4")),
+            ("the element set", deck("Surf", "Inner, S4")),
+            ("the magnitude in E notation", deck("Surf", "1, S4", "5.0E1")),
+            ("lower case without TYPE",
+             gold.replace(load, "*surface, name=Surf\n1, s4\n*dsload\nSurf, P, 50.0")),
+            ("rows split over two lines",
+             gold.replace(load, "*Surface, Type=ELEMENT, Name=Surf\n1,\nS4\n*Dsload\nSurf, P,\n50.0")),
+        ]
+        rejected = [
+            ("the outer face", deck("Surf", "1, S1")),
+            ("the second element", deck("Surf", "2, S4")),
+            ("another magnitude", deck("Surf", "1, S4", "45.0")),
+            ("a negative face", deck("Surf", "1, S-4")),
+            ("a nodal surface",
+             gold.replace(load, "*Surface, Type=NODE, Name=Surf\n1, 2\n*Dsload\nSurf, P, 50.0")),
+            # CalculiX looks the element set up first: the row is a load on the
+            # element set, not the pressure on the face
+            ("the name of the element set", deck("Inner", "1, S4")),
+        ]
+        for label, text in accepted:
+            with self.subTest(spelling=label):
+                ok, why = self._accepts(_l2, text)
+                self.assertTrue(ok, f"rejected: {why}")
+        for label, text in rejected:
+            with self.subTest(spelling=label):
+                ok, _why = self._accepts(_l2, text)
+                self.assertFalse(ok, "accepted")
+
 
 def _shape(text: str) -> list:
     """Cards of a canonical deck without the helper sets a variant adds; numbers as floats."""
@@ -188,8 +230,8 @@ class CanonicalDeckTests(unittest.TestCase):
             gold = deck_canonical.canonical_deck(text)
             self.assertEqual(deck_canonical.canonical_deck(gold), gold, f"{path}: not idempotent")
             for name, variant in deck_variants.variants(text):
-                if name == "nset_on_node_card":
-                    continue            # adds a set; compared by the verifiers instead
+                if name in ("nset_on_node_card", "surface_pressure"):
+                    continue            # adds a set / names a surface; compared by the verifiers instead
                 checked += 1
                 with self.subTest(deck=str(path.relative_to(REPO)), spelling=name):
                     self.assertTrue(_same_meaning(_shape(gold), _shape(deck_canonical.canonical_deck(variant))))
