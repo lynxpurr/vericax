@@ -33,6 +33,11 @@ from vericax.sandbox_vm import SandboxUnavailable, SandboxVM  # noqa: E402
 
 TASK_ID = "cae--cli--calculix--task-0001"
 
+# what the egress guard reports when it is active (the offline tests do not start containers)
+GUARDED = {"network": "vericax-agent", "restricted": True, "mode": "gateway_only",
+           "container_network": "vericax-agent", "gateway_reachable": True,
+           "outside_reachable": False, "detail": "gateway reachable, outside blocked"}
+
 
 def _request(sock_path: Path, payload: dict) -> dict:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -274,6 +279,7 @@ class EpisodeLossTests(unittest.TestCase):
                 mock.patch.object(lifecycle.freeze, "freeze",
                                   mock.Mock(side_effect=SandboxUnavailable(
                                       "[run_bash_script] still failing after 90s"))), \
+                mock.patch.object(lifecycle.egress_mod, "establish", return_value=GUARDED), \
                 redirect_stdout(io.StringIO()):
             result, episode_dir = lifecycle.run_episode(TASK_ID, "fake", kind="test", **kwargs)
         self.episode_dirs.append(episode_dir)
@@ -480,6 +486,7 @@ class BatchReliabilityTests(unittest.TestCase):
         no_vms = {"ok": True, "containers": [], "error": None}
         patches = [
             mock.patch.object(batch.lifecycle, "run_episode", self._run_episode),
+            mock.patch.object(batch.egress_mod, "establish", return_value=dict(GUARDED)),
             mock.patch.object(batch, "preflight", return_value={"adapter": "fake", "images": {}}),
             mock.patch.object(batch, "_snapshot_for", return_value="CalculiX-2.21"),
             mock.patch.object(batch.host, "vericax_vm_containers", return_value=no_vms),

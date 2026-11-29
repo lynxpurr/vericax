@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from . import batch as batch_mod
-from . import config, lifecycle, scoring, summary as summary_mod, validity
+from . import config, egress as egress_mod, lifecycle, scoring, summary as summary_mod, validity
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -59,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="override the package-manifest tree version")
     p.add_argument("--image", default=None,
                    help="override the qcow2 path for this episode (batch image maps)")
+    p.add_argument("--allow-open-egress", action="store_true",
+                   help="start a capability episode although the agent container's egress is "
+                        "not restricted (the guard of spec/09 section 5 is not active); "
+                        "the episode record then says so")
 
     p = sub.add_parser("batch", help="run episodes in parallel (P4: default 2 VMs)")
     p.add_argument("--task", action="append", default=[],
@@ -92,6 +96,15 @@ def main(argv: list[str] | None = None) -> int:
                         "launches (0 disables the gate)")
     p.add_argument("--memory-wait", type=int, default=batch_mod.DEFAULT_MEMORY_WAIT,
                    help="seconds a launch waits for that memory before the batch stops")
+    p.add_argument("--allow-open-egress", action="store_true",
+                   help="start a capability batch although the agent container's egress is "
+                        "not restricted; the batch record then says so")
+
+    p = sub.add_parser("egress", help="the agent container's egress guard: configuration, "
+                                      "and a probe with an agent image")
+    p.add_argument("--probe", default=None, metavar="IMAGE",
+                   help="start one throwaway container with this agent image on the agent "
+                        "network and report what it can reach")
 
     p = sub.add_parser("score", help="tier-1 score an existing episode's frozen artifacts")
     p.add_argument("--task", required=True)
@@ -149,11 +162,13 @@ def main(argv: list[str] | None = None) -> int:
             kind=args.kind,
             tree_version=args.tree_version,
             image_override=args.image,
+            allow_open_egress=args.allow_open_egress,
         )
         print(json.dumps({k: summary[k] for k in
                           ("task_id", "episode_id", "score", "scoring_basis",
                            "error_category", "error", "run_mode", "tree_version",
-                           "kind", "challenge", "required_tool", "repository_access")},
+                           "kind", "challenge", "required_tool", "repository_access",
+                           "network_isolation")},
                          indent=2))
         # 3: no capability result (an infra failure, or an episode that is void)
         return 0 if summary["scoring_basis"] not in (
@@ -193,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             infra_breaker=args.infra_breaker,
             min_free_mb=args.min_free_mb,
             memory_wait=args.memory_wait,
+            allow_open_egress=args.allow_open_egress,
         )
         return 0 if result["verdict"] in ("pass", "pass_after_retry") else 3
 
@@ -236,6 +252,15 @@ def main(argv: list[str] | None = None) -> int:
             "tree_version": validity.tree_version(task_dir),
         }, indent=2))
         return 0 if not result.infra else 3
+
+    if args.command == "egress":
+        report = egress_mod.status()
+        if args.probe:
+            report["probe"] = egress_mod.probe(args.probe)
+        print(json.dumps(report, indent=2))
+        if args.probe:
+            return 0 if report["probe"]["restricted"] else 4
+        return 0
 
     if args.command == "verify-overlay":
         result = lifecycle.verify_overlay(args.snapshot)

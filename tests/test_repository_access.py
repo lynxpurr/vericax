@@ -30,6 +30,12 @@ from vericax.agent_runner import AgentResult  # noqa: E402
 
 TASK_ID = "cae--cli--calculix--task-0001"
 REPO_NAME = ra.DEFAULT_REPOSITORY
+# what the egress guard reports when it is not active (the offline tests do not start containers)
+OPEN = {"network": "vericax-agent", "restricted": False, "mode": "open",
+        "container_network": "bridge", "gateway_reachable": None,
+        "outside_reachable": None, "detail": "not probed"}
+RESTRICTED = {**OPEN, "restricted": True, "mode": "gateway_only",
+              "container_network": "vericax-agent", "detail": "gateway reachable, outside blocked"}
 
 
 def classes_of(data: bytes, **options) -> set[str]:
@@ -324,6 +330,8 @@ class EpisodeWiringTests(unittest.TestCase):
                 mock.patch.object(lifecycle.freeze, "freeze",
                                   mock.Mock(return_value={"files": []})), \
                 mock.patch.object(lifecycle.scoring, "run_scoring", scorer), \
+                mock.patch.object(lifecycle.egress_mod, "establish",
+                                  mock.Mock(return_value=dict(OPEN))), \
                 redirect_stdout(io.StringIO()):
             summary, episode_dir = lifecycle.run_episode(
                 TASK_ID, "fake", kind="test", **kwargs)
@@ -346,13 +354,12 @@ class EpisodeWiringTests(unittest.TestCase):
         self.assertEqual((access["verdict"], access["classes"]), ("void", ["repository_request", "verifier_source"]))
         record = json.loads((episode_dir / "logs" / "repository_access.json").read_text())
         self.assertEqual((record["task_id"], record["episode_id"]), (TASK_ID, episode_dir.name))
-        self.assertEqual(record["agent_egress"], None)
+        self.assertEqual(record["agent_egress"], "open")   # not restricted: the request counts
         self.assertTrue(any(hit["source"] == "agent.stderr" for hit in record["evidence"]))
 
     def test_a_blocked_attempt_counts_when_only_the_gateway_was_reachable(self):
         stderr = '{"type":"tool_call","input":{"command":"curl https://github.com/lynxpurr/vericax"}}\n'
-        summary, episode_dir, scorer = self._run(
-            stderr, agent_egress=summary_mod.AGENT_EGRESS_RESTRICTED)
+        summary, episode_dir, scorer = self._run(stderr, egress=dict(RESTRICTED))
         self.assertEqual(summary["scoring_basis"], summary_mod.SCORING_BASIS_NATIVE)
         self.assertEqual(summary["score"], 1.0)
         self.assertIsNone(summary["error_category"])

@@ -105,7 +105,7 @@ B2 结果表里的 `n/a` 是修复前的记录，可用本地 episode 离线重�
 
 | 门 | 时点 | 通过条件 |
 |---|---|---|
-| **G0** | B0 前 | agent 镜像存在；`DEEPSEEK_API_KEY` 已注入（不落盘）；三张镜像可解析；磁盘 ≥20 GB；`capability_report.py` 离线测试通过 |
+| **G0** | B0 前 | agent 容器的出网白名单生效（探针：网关通、其余不通；spec/09 §5）；agent 镜像存在；`DEEPSEEK_API_KEY` 已注入（不落盘）；三张镜像可解析；磁盘 ≥20 GB；`capability_report.py` 离线测试通过 |
 | **G1** | B0 后 | 27 episodes 中每个 task 内部 tree 一致；native 评分 ≥90%；infra ≤10%；聚合表可生成；实测 $/题与 wall/episode 已记录 |
 | **G2** | B1 后 | 六类 capability 均达到 n=3；三张镜像均跑通（含 merged + L6）；方差与成本已知；决定 B2 范围/预算 |
 | **G3** | B2 后 | 每个 cell n=3；报告字段齐全（spec/10 §8）；owner 复核后才可发布 |

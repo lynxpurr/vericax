@@ -23,7 +23,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `batch.json`). The report matrix has a `void` column.
 - `scripts/check_repository_access.py` scans recorded episodes with the same
   detector and lists what it flags; run it before publishing a set of results.
-- `tests/test_repository_access.py`: 21 offline tests.
+- The egress guard for the agent container (spec/09 section 5,
+  `deploy/egress-guard`): a docker network of its own and an nftables
+  allow-list for the model gateway, installed once with
+  `sudo deploy/egress-guard/install.sh`. Before an episode the harness probes
+  the network with a throwaway container running the stack's own image; a
+  capability run (`vericax run --kind capability`, `vericax batch`) does not
+  start unless the gateway answers and nothing else does, unless
+  `--allow-open-egress` is given. The result is recorded in `batch.json`
+  (`egress_guard`) and in every episode (`network_isolation.agent_egress`).
+  `vericax egress [--probe IMAGE]` shows the configuration and runs the probe.
+  The instruction footer states the closed-book rule, and says that the
+  container reaches the model gateway only when the guard is active.
+- `tests/test_repository_access.py` (21) and `tests/test_egress.py` (22):
+  offline tests.
 
 ## [0.3.1-alpha] - 2026-11-29
 

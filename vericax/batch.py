@@ -21,9 +21,12 @@ Reliability rules (2026-11-26, from the B2 run; spec/11 section 3.4):
   retries are used up fails the batch.
 - ``infra_breaker`` infra results in a row stop the batch: the host is sick,
   so the remaining jobs are skipped instead of feeding it more VMs.
-- before the first VM boots, every task passes the offline package check and
-  the VeriCAx VM containers already running are reported; before each launch
-  the batch waits for free memory.
+- before the first VM boots, every task passes the offline package check,
+  the agent container's egress guard is probed once with the stack's image
+  (spec/09 section 5; a capability batch does not start while it is not
+  active, unless ``--allow-open-egress`` says so) and the VeriCAx VM
+  containers already running are reported; before each launch the batch waits
+  for free memory.
 """
 from __future__ import annotations
 
@@ -37,7 +40,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import adapters as adapters_mod
-from . import config, host, lifecycle, summary as summary_mod
+from . import config, egress as egress_mod, host, lifecycle, summary as summary_mod
 from .errors import CAT_INFRA_INCOMPLETE
 
 MAX_VALIDATED_PARALLEL = 2
@@ -82,7 +85,8 @@ def preflight(task_ids: list[str], adapter_spec: str,
         snapshot = task_json.get("snapshot", "CalculiX-2.21")
         images[task_id] = str(config.image_path(
             snapshot, override=image_overrides.get(snapshot)))
-    return {"adapter": adapter.name, "images": images}
+    return {"adapter": adapter.name, "images": images,
+            "container_image": adapter.container_image}
 
 
 def is_infra(record: dict) -> bool:
@@ -150,8 +154,16 @@ def run_batch(
     retry_cooldown: int = DEFAULT_RETRY_COOLDOWN,
     min_free_mb: int = DEFAULT_MIN_FREE_MB,
     memory_wait: int = DEFAULT_MEMORY_WAIT,
+    allow_open_egress: bool = False,
 ) -> dict:
-    """Run every (task, run_index) job with at most ``parallel`` in flight."""
+    """Run every (task, run_index) job with at most ``parallel`` in flight.
+
+    Before the first VM boots the batch establishes whether the agent
+    container's egress is restricted (one probe container with the stack's
+    image, spec/09 section 5). A capability batch does not start while it is
+    not, unless ``allow_open_egress`` says so; the result is in ``batch.json``
+    under ``egress_guard`` and in every episode's records.
+    """
     if not task_ids:
         raise SystemExit("batch needs at least one task (--task or --split)")
     if runs < 1:
@@ -165,6 +177,8 @@ def run_batch(
     image_overrides = dict(image_overrides or {})
     payload_dir_map = dict(payload_dir_map or {})
     check = preflight(task_ids, adapter_spec, image_overrides)
+    guard = egress_mod.establish(check.get("container_image"), kind=kind,
+                                 allow_open_egress=allow_open_egress)
     images = set(check["images"].values())
     snapshots = {task: _snapshot_for(task) for task in task_ids}
     if len(set(snapshots.values())) > 1 and not image_overrides:
@@ -246,6 +260,7 @@ def run_batch(
                     kind=kind,
                     tree_version=tree_version,
                     image_override=image_overrides.get(snapshots[task_id]),
+                    egress=guard,
                 )
                 record.update({
                     "episode_id": summary["episode_id"],
@@ -353,6 +368,7 @@ def run_batch(
         "min_free_mb": min_free_mb,
         "stopped": state["stop"],
         "preflight": preflight_record,
+        "egress_guard": guard,
         "leaked_vms": leaked,
         "verdict": verdict,
         "episodes": records,

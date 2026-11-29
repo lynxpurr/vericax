@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the gateway addresses of the VeriCAx egress guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vericax-egress-refresh

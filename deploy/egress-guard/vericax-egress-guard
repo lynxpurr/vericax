@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Egress guard for VeriCAx agent containers: load, show, remove (spec/09 section 5).
+# Installed as /usr/local/sbin/vericax-egress-guard by install.sh.
+#
+#   vericax-egress-guard load     (the unit's ExecStart) replace the table in one transaction
+#   vericax-egress-guard status   the table with its counters and gateway set, the network
+#   vericax-egress-guard flush    delete the table: the agent network is open again
+set -euo pipefail
+TABLE=inet vericax_egress
+RULES=/etc/vericax/egress.nft
+NETWORK="${VERICAX_AGENT_NETWORK:-vericax-agent}"
+
+case "${1:-status}" in
+  load)
+    [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
+    [ -f "$RULES" ] || { echo "missing $RULES (deploy/egress-guard/install.sh)" >&2; exit 1; }
+    # One nft transaction: with the table present it is deleted and re-created
+    # in the same step, so no packet passes while the table is being replaced.
+    staging=$(mktemp)
+    trap 'rm -f "$staging"' EXIT
+    if nft list table "$TABLE" >/dev/null 2>&1; then
+      { echo "delete table $TABLE"; cat "$RULES"; } > "$staging"
+    else
+      cp "$RULES" "$staging"
+    fi
+    nft -f "$staging"
+    nft list table "$TABLE" >/dev/null
+    echo "vericax-egress-guard: table $TABLE loaded ($RULES)"
+    ;;
+  status)
+    if nft list table "$TABLE" >/dev/null 2>&1; then
+      nft list table "$TABLE"
+    else
+      echo "vericax-egress-guard: table $TABLE is not loaded"
+    fi
+    docker network inspect "$NETWORK" --format 'network {{.Name}}: subnet {{range .IPAM.Config}}{{.Subnet}} {{end}}bridge {{index .Options "com.docker.network.bridge.name"}} containers {{len .Containers}}' 2>/dev/null \
+      || echo "network $NETWORK does not exist"
+    systemctl is-enabled vericax-egress-guard.service vericax-egress-refresh.timer 2>/dev/null || true
+    ;;
+  flush)
+    [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
+    nft delete table "$TABLE" && echo "vericax-egress-guard: table $TABLE deleted" || true
+    ;;
+  *)
+    echo "usage: vericax-egress-guard {load|status|flush}" >&2
+    exit 2
+    ;;
+esac

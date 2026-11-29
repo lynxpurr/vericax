@@ -19,7 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import adapters as adapters_mod
-from . import config, freeze, host, repository_access, scoring, summary as summary_mod, validity
+from . import config, egress as egress_mod, freeze, host, repository_access, scoring, \
+    summary as summary_mod, validity
 from .agent_runner import run_agent, cleanup_container
 from .errors import (
     EpisodeError,
@@ -38,7 +39,7 @@ BOOT_TIMEOUT = 900  # spec/04: readiness window; observed boot ~177s
 
 # ---------------------------------------------------------------- instruction
 def instruction_text(task_json: dict, artifact_paths: list[str], deadline_epoch: float,
-                     challenge: str | None = None) -> str:
+                     challenge: str | None = None, egress_restricted: bool = False) -> str:
     """Task instruction plus the stack-independent sandbox contract footer.
 
     The footer is contract-level content (identical for every task and stack);
@@ -49,6 +50,12 @@ def instruction_text(task_json: dict, artifact_paths: list[str], deadline_epoch:
     belongs (spec/02 L6.3). The token is rendered here so every run of the
     same package binds its own label; the audit/L0 path passes no token and
     keeps the task's fixed ``provenance.challenge`` value.
+
+    The footer also states the closed-book rule (spec/08 section 8): the task
+    is solved inside the sandbox, not looked up. It says that the container
+    reaches the model gateway only when the caller established that
+    (``egress_restricted``); a harness that has not restricted egress does not
+    claim to have.
     """
     if "{challenge}" in task_json["instruction"]:
         if not challenge:
@@ -86,6 +93,13 @@ def instruction_text(task_json: dict, artifact_paths: list[str], deadline_epoch:
     lines += [
         f"- Hard deadline: this episode is terminated at UTC epoch {int(deadline_epoch)} ({iso}).",
         "  Finish and exit before it; termination at the deadline scores 0.",
+    ]
+    if egress_restricted:
+        lines.append("- Your container reaches the model gateway only.")
+    lines += [
+        "- Solve the task inside the VM. Do not look for this task, its files, its solution or",
+        "  this benchmark outside the VM (no web search, no code hosting): an episode that",
+        "  reads them does not count.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -578,15 +592,20 @@ def run_episode(
     tree_version: str | None = None,
     challenge: str | None = None,
     image_override: str | Path | None = None,
-    agent_egress: str | None = None,
+    egress: dict | None = None,
+    allow_open_egress: bool = False,
 ) -> tuple[dict, Path]:
     """One full episode. Returns (summary_dict, episode_dir).
 
     ``challenge`` overrides the generated L6 token (tests/audit only). Normal
     runs let ``episode_challenge`` mint a fresh one per episode.
-    ``agent_egress`` states what the caller established about the agent
-    container's network before the episode (``summary.AGENT_EGRESS_*``); it
-    decides whether a request to the repository could have succeeded.
+    ``egress`` is what the caller established about the agent container's
+    network (``egress.establish``; a batch probes once). Without it the episode
+    establishes it itself, before anything is created: a capability run does
+    not start while the agent container's egress is not restricted unless
+    ``allow_open_egress`` says so (spec/09 section 5). The result decides which
+    network the container joins and whether a request to the repository could
+    have succeeded.
     """
     if run_mode not in summary_mod.RUN_MODES:
         raise SystemExit(f"run_mode must be one of {summary_mod.RUN_MODES}")
@@ -597,6 +616,10 @@ def run_episode(
     _verify_task_package(task_dir)
     adapter = adapters_mod.load_adapter(adapters_mod.resolve_adapter(adapter_spec))
     artifact_paths = task_json.get("artifact_paths", [])
+    egress = egress or egress_mod.establish(
+        adapter.container_image, kind=kind, allow_open_egress=allow_open_egress)
+    agent_egress = (summary_mod.AGENT_EGRESS_RESTRICTED if egress["restricted"]
+                    else summary_mod.AGENT_EGRESS_OPEN)
     tree_version = tree_version or validity.tree_version(task_dir)
     reference_selfcheck = validity.reference_selfcheck_state(
         validity.load_reference_selfcheck(task_dir))
@@ -620,7 +643,8 @@ def run_episode(
 
     inst_path = episode_dir / "instruction.md"
     inst_path.write_text(instruction_text(
-        task_json, artifact_paths, deadline_epoch, challenge=challenge))
+        task_json, artifact_paths, deadline_epoch, challenge=challenge,
+        egress_restricted=egress["restricted"]))
 
     wall_started = time.monotonic()
     vm: SandboxVM | None = None
@@ -636,10 +660,6 @@ def run_episode(
     manifest: dict | None = None
     sandbox_isolated: bool | None = None
     boot_attempts = 0
-    # What the harness established about the agent container's egress (set by
-    # the caller; None when nothing was), and what the agent's own records then
-    # showed about its task's files.
-    agent_egress = agent_egress
     access = repository_access.AccessScan()
 
     def stop_proxy() -> None:
@@ -677,6 +697,7 @@ def run_episode(
         _save_guest_profile(logs_dir, vm)
         (logs_dir / "network_isolation.json").write_text(json.dumps({
             "sandbox": {"isolated": sandbox_isolated, "detail": sandbox_isolation_detail},
+            "agent_egress": egress,
         }, indent=2) + "\n")
         (logs_dir / "vm_processes_before.txt").write_text(vm.process_snapshot())
 
@@ -732,6 +753,7 @@ def run_episode(
             grace_seconds=adapter.grace_seconds,
             stdin_bytes=inst_path.read_bytes() if needs_stdin else None,
             abort_event=proxy.loss_event,
+            network=egress["container_network"],
         )
         (logs_dir / "agent.stdout").write_text(agent_result.stdout)
         (logs_dir / "agent.stderr").write_text(agent_result.stderr)

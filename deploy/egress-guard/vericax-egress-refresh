@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Refresh the gateway address set of the VeriCAx egress guard from DNS.
+# Installed as /usr/local/sbin/vericax-egress-refresh; run by the guard unit
+# right after it loads the table and by vericax-egress-refresh.timer.
+#
+# Every element carries a lifetime, so an address that stops being served
+# leaves the set by itself; this script only adds. When no host resolves, the
+# set is left as it is (the lifetime then empties it: the gateway becomes
+# unreachable, which is the safe side) and the exit code is 1.
+set -euo pipefail
+TABLE_SET="inet vericax_egress gateways"
+HOSTS="${VERICAX_EGRESS_HOSTS_FILE:-/etc/vericax/egress-hosts}"
+LIFETIME="${VERICAX_EGRESS_LIFETIME:-15m}"
+[ -r "$HOSTS" ] || { echo "vericax-egress-refresh: missing $HOSTS" >&2; exit 1; }
+
+elements=()
+failed=()
+while read -r host; do
+  case "$host" in ""|\#*) continue ;; esac
+  addresses=$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u) || true
+  if [ -z "$addresses" ]; then failed+=("$host"); continue; fi
+  for address in $addresses; do elements+=("$address"); done
+done < <(sed 's/#.*//' "$HOSTS" | tr -s ' \t' ' ')
+
+if [ "${#elements[@]}" -eq 0 ]; then
+  echo "vericax-egress-refresh: no address for any gateway host (${failed[*]:-${HOSTS}}); set left as it is" >&2
+  exit 1
+fi
+list=$(printf '%s timeout %s, ' "${elements[@]}" "$LIFETIME")
+nft add element "$TABLE_SET" { "${list%, }" }
+[ "${#failed[@]}" -eq 0 ] || echo "vericax-egress-refresh: no address for ${failed[*]}" >&2
+echo "vericax-egress-refresh: ${#elements[@]} address(es) in $TABLE_SET, lifetime $LIFETIME"

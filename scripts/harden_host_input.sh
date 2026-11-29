@@ -12,6 +12,11 @@
 # port ranges, while leaving host->VM control traffic untouched. It needs root
 # ONCE; rules do not survive a reboot (re-run after boot).
 #
+# It matches docker0, the default bridge. Agent containers that run under the
+# egress guard (deploy/egress-guard) are on their own network, where the
+# guard's input chain drops everything to the host; this rule stays for the
+# default bridge, which test and debug runs still use.
+#
 #   sudo scripts/harden_host_input.sh            # apply
 #   sudo scripts/harden_host_input.sh --remove   # remove the rules
 #

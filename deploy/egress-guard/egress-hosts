@@ -1,0 +1,5 @@
+# Hosts the VeriCAx agent container may reach on port 443: the model gateway.
+# One per line; '#' starts a comment. Read by vericax-egress-refresh.
+# Keep it in step with the stacks' profiles (adapters/*/… baseURL) and with
+# VERICAX_EGRESS_HOSTS on the harness side.
+token-plan.cn-beijing.maas.aliyuncs.com
